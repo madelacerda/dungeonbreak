@@ -34,7 +34,7 @@ Roadmap and backlog (stages, gates, one status per item): https://claude.ai/arti
 
 Stage 1 (movement feel + WoW-style camera) passed the user's playtest on 2026-12-14. Stage 2, "ready to play with the team", in proposed order:
 
-1. E2-1 push the branch to a private remote (waiting on the user: which host and account).
+1. E2-1 done: pushed to https://github.com/madelacerda/dungeonbreak (public), branch `feat/dungeonbreak-mvp`. Push with the `madelacerda` GitHub account (gh CLI); the default git credential is a different account without access.
 2. E2-2 controls screen (F1) and a hint on the first run.
 3. E2-3 cut the 8 MB first load: gzip and split Babylon.
 4. E2-4 show the host's IP in Docker mode.
