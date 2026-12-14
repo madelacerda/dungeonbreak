@@ -30,6 +30,9 @@ Last updated: 2026-12-14 · branch `feat/dungeonbreak-mvp`
 
 ## Next steps
 
+Roadmap (stages and gates): https://claude.ai/artifact/SDzmjvkmeVTxrThr4cisBM
+
+0. Stage 1, movement feel: interpolate the local player between prediction steps and smooth the animation speed first, then turning, acceleration, ability prediction and hit impact.
 1. Playtest with real coworkers on the LAN; measure FPS on a Windows office laptop at Low/Medium.
 2. Playtest solo at +3…+8 to tune difficulty now that companions play well.
 3. A full human clear including both bosses, chest and loot screen (so far verified via the headless sim and the integration test, not end-to-end in the browser).
