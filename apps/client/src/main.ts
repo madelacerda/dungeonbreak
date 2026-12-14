@@ -203,7 +203,13 @@ document.addEventListener('mouseover', (e) => { if ((e.target as HTMLElement)?.c
 // ------------------------------------------------------------------ boot
 
 showMenu();
-game.load((f) => { loading = f; if (!net.room && overlay === 'none') { const prev = screen; showMenu(); prev?.remove(); } }).then(async () => {
+game.load((f) => {
+  loading = f;
+  // update the progress bar in place so anything the player is typing is kept
+  const bar = ui.querySelector<HTMLElement>('.loading-bar > div'), txt = ui.querySelector('.loading-text');
+  if (bar) bar.style.width = `${f * 100}%`;
+  if (txt) txt.textContent = `Loading the Keep… ${Math.round(f * 100)}%`;
+}).then(async () => {
   loading = null;
   if (await net.tryResume()) { onJoined(); toast('Rejoined your party.'); }
   else showMenu();

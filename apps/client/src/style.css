@@ -251,3 +251,4 @@ select { background: #0d0b09; color: var(--ink); border: 1px solid var(--gold-di
 .bar.cast.interruptible > .fill { background: linear-gradient(#ffcf5a, #e08a1f); }
 .toast { position: absolute; top: 16px; right: 16px; padding: 10px 14px; font-size: 13px; pointer-events: auto; }
 .screen.dim { background: rgba(0,0,0,.55); }
+.clog:empty { display: none; }

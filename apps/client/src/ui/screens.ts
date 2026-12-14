@@ -4,12 +4,13 @@ import {
 } from '@dungeonbreak/shared';
 import { audio } from '../audio.ts';
 import { net } from '../net.ts';
-import { equipItem, fetchInfo, salvageItem } from '../profile.ts';
+import { equipItem, fetchInfo, salvageItem, saveName } from '../profile.ts';
 import { ACTIONS, keyLabel, resetBinds, saveSettings, settings } from '../settings.ts';
 import { clear, esc, fmtNum, fmtTime, h, hideTooltip, icon, tooltip } from './dom.ts';
 
 const ROLE_LABEL = { tank: 'Tank', healer: 'Healer', dps: 'Damage' } as const;
 let info: ReturnType<typeof fetchInfo> | null = null;
+let pendingCode = '';
 const click = () => audio.play('ui_click', { volume: 0.5 });
 
 function abilityTipShort(id: string) {
@@ -48,7 +49,9 @@ export interface MenuActions {
 
 export function menuScreen(name: string, loading: number | null, a: MenuActions, error = '') {
   const nameIn = h('input.text', { placeholder: 'Your name', maxlength: 16, value: name }) as HTMLInputElement;
-  const codeIn = h('input.text', { placeholder: 'CODE', maxlength: 4 }) as HTMLInputElement;
+  const codeIn = h('input.text', { placeholder: 'CODE', maxlength: 4, value: pendingCode }) as HTMLInputElement;
+  nameIn.addEventListener('input', () => saveName(nameIn.value.trim().slice(0, 16)));
+  codeIn.addEventListener('input', () => { pendingCode = codeIn.value.toUpperCase(); });
   const getName = () => nameIn.value.trim().slice(0, 16) || 'Adventurer';
   const lan = h('div.menu-foot.muted');
   (info ??= fetchInfo().catch(() => { info = null; return { lan: [], tickRate: 0 }; })).then((i) => { lan.innerHTML = i.lan.length ? `Friends on your network can open<br><b>${i.lan.map(esc).join('<br>')}</b>` : ''; }).catch(() => {});
@@ -66,7 +69,7 @@ export function menuScreen(name: string, loading: number | null, a: MenuActions,
       h('div.join-row', null, heroSel, h('button.btn', { disabled, onclick: () => { click(); localStorage.setItem('dungeonbreak.hero', heroSel.value); a.solo(getName(), heroSel.value); } }, 'Solo practice')),
       h('div.row', null, h('button.btn.small.ghost', { disabled, onclick: () => { click(); a.armory(); }, style: 'flex:1' }, 'Armory'), h('button.btn.small.ghost', { onclick: () => { click(); a.settings(); }, style: 'flex:1' }, 'Settings')),
       error ? h('div', { style: 'color:#ff7a5a;font-size:13px' }, error) : null,
-      loading !== null ? h('div', null, h('div.muted', { style: 'font-size:12px' }, `Loading the Keep… ${Math.round(loading * 100)}%`), h('div.loading-bar', null, h('div', { style: `width:${loading * 100}%` }))) : null,
+      loading !== null ? h('div', null, h('div.muted.loading-text', { style: 'font-size:12px' }, `Loading the Keep… ${Math.round(loading * 100)}%`), h('div.loading-bar', null, h('div', { style: `width:${loading * 100}%` }))) : null,
     ),
     lan,
   ));
@@ -235,6 +238,7 @@ export function escScreen(inRun: boolean, a: { resume(): void; leave(): void; ap
         h('div', null, 'Meter'), check('meter', 'Show damage meter'),
         h('div', null, 'Debug'), check('debug', 'Show FPS / network overlay (F8)')),
       h('h3', { style: 'font-size:14px;margin:8px 0' }, 'Key bindings'), binds,
+      h('div.help', { style: 'margin-top:10px;font-size:11px' }, 'Credits: 3D art by Kay Lousberg (KayKit, CC0). Icons by Lorc, Delapouite, Skoll and sbed from game-icons.net (CC BY 3.0). Audio by Kenney, rubberduck, yd, Paul Wortmann and haeldb (CC0). Cinzel font by Natanael Gama (OFL). Full list in docs/ASSETS.md.'),
       h('div.help', { style: 'margin-top:10px' }, 'Mouse: aim and click enemies to target. Tab cycles targets, F1–F4 target party members, hover a party frame to heal that ally. L toggles the combat log. Mouse wheel zooms. Esc clears target / opens this menu.'),
       h('div.row', { style: 'margin-top:14px' },
         h('button.btn.small', { onclick: () => { resetBinds(); render(); } }, 'Reset keys'),

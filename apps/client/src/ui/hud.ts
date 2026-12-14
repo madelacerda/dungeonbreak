@@ -205,7 +205,7 @@ export class Hud implements HudHooks {
     timer.textContent = st.phase === 'countdown' ? fmtTime(st.timeLimit) : `${fmtTime(elapsed)} / ${fmtTime(st.timeLimit)}`;
     timer.classList.toggle('over', elapsed > st.timeLimit);
     const mods = st.modifiers ? st.modifiers.split(',').filter(Boolean) : [];
-    const sub = `${DUNGEONS[st.dungeon]?.name ?? ''} · <b>${levelLabel(st.level)}</b> · ☠ ${st.deaths} · Packs ${Math.max(0, st.packsLeft)} · Bosses ${st.bossesDown}/2` +
+    const sub = `${DUNGEONS[st.dungeon]?.name ?? ''} · <b>${levelLabel(st.level)}</b> · ☠ ${st.deaths} · Packs ${Math.max(0, st.packsLeft)} · Bosses ${st.bossesDown ? st.bossesDown.split(',').length : 0}/${DUNGEONS[st.dungeon]?.bosses.length ?? 2}` +
       mods.map((m) => { const d = MODIFIERS.find((x) => x.id === m); return d ? ` · <span class="icon" style="--icon:url(/icons/${d.icon}.svg)" title="${esc(d.name)}: ${esc(d.desc)}"></span>` : ''; }).join('');
     const subEl = E.run.children[1] as HTMLElement;
     if ((subEl as unknown as { _h?: string })._h !== sub) { subEl.innerHTML = sub; (subEl as unknown as { _h?: string })._h = sub; }

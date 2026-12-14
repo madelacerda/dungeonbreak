@@ -1,0 +1,13 @@
+# Optional alternative to `pnpm host`. Players open http://<this-machine-LAN-IP>:3000
+services:
+  dungeonbreak:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      TICK_RATE: "20"
+    volumes:
+      - dungeonbreak-data:/data
+    restart: unless-stopped
+volumes:
+  dungeonbreak-data:
