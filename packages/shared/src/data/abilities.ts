@@ -143,8 +143,9 @@ export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries([...hero
 export const hitsInFront = (ab: AbilityDef) => ab.effects.some((e) => 'area' in e && e.area?.shape === 'cone' && (e as { around?: string }).around !== 'target');
 
 /**
- * Where a ground spell lands: a harmful one on the enemy you are fighting (as players expect from
- * tab-targeting), otherwise, or with no target, wherever the mouse points.
+ * Where a ground spell lands: a damage spell on the enemy you are fighting, a healing one on the
+ * ally you chose; otherwise wherever the mouse points on the ground within range (`cursor`), and
+ * when it points at nothing usable (a wall top, the sky, too far), on the caster.
  */
-export const groundAim = <P extends { x: number; z: number }>(ab: AbilityDef, enemyTarget: P | undefined, cursor: P): P =>
-  enemyTarget && !ab.effects.some((e) => e.type === 'heal') ? enemyTarget : cursor;
+export const groundAim = <P extends { x: number; z: number }>(ab: AbilityDef, on: { enemy?: P; ally?: P; self: P }, cursor: P | undefined): P =>
+  (ab.effects.some((e) => e.type === 'heal') ? on.ally : on.enemy) ?? cursor ?? on.self;

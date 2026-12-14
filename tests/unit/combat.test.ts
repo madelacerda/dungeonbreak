@@ -96,12 +96,17 @@ describe('combat rules', () => {
     expect(mage.s.z - z0).toBeGreaterThan(3);
   });
 
-  it('harmful ground spells land on the enemy target; without one, at the cursor', () => {
-    const target = { x: 10, z: 20 }, cursor = { x: -5, z: 3 };
-    expect(groundAim(ABILITIES.meteor, target, cursor)).toEqual(target);
-    expect(groundAim(ABILITIES.burning_ground, target, cursor)).toEqual(target);
-    expect(groundAim(ABILITIES.meteor, undefined, cursor)).toEqual(cursor);
-    // a healing circle stays where the healer aims it
-    expect(groundAim(ABILITIES.radiant_circle, target, cursor)).toEqual(cursor);
+  it('ground spells land on the matching target, else at the cursor, else on the caster', () => {
+    const enemy = { x: 10, z: 20 }, ally = { x: 2, z: 2 }, self = { x: 0, z: 0 }, cursor = { x: -5, z: 3 };
+    // damage spells: the enemy target first
+    expect(groundAim(ABILITIES.meteor, { enemy, ally, self }, cursor)).toBe(enemy);
+    expect(groundAim(ABILITIES.burning_ground, { enemy, self }, cursor)).toBe(enemy);
+    expect(groundAim(ABILITIES.meteor, { self }, cursor)).toBe(cursor);
+    // the healing circle: the ally target first, never the enemy
+    expect(groundAim(ABILITIES.radiant_circle, { enemy, ally, self }, cursor)).toBe(ally);
+    expect(groundAim(ABILITIES.radiant_circle, { enemy, self }, cursor)).toBe(cursor);
+    // the cursor points at a wall top or the sky: on yourself rather than at the edge of range
+    expect(groundAim(ABILITIES.radiant_circle, { enemy, self }, undefined)).toBe(self);
+    expect(groundAim(ABILITIES.meteor, { self }, undefined)).toBe(self);
   });
 });

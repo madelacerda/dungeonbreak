@@ -47,6 +47,8 @@ export class Game {
   hoverId = '';
   /** ally under the mouse on the party frames (mouseover healing) */
   hoverAlly = '';
+  /** the mouse points at the ground (not the sky) this frame */
+  private groundOk = false;
   /** local hero's rendered facing, and a point to keep facing briefly after acting */
   private myRot = 0;
   private faceAt: { x: number; z: number } | null = null;
@@ -218,10 +220,9 @@ export class Game {
   private groundPoint() {
     const hs = this.engine.getHardwareScalingLevel();
     const ray = this.scene.createPickingRay(this.mouse.x / hs, this.mouse.y / hs, Matrix.Identity(), this.camera);
-    if (Math.abs(ray.direction.y) > 1e-4) {
-      const t = -ray.origin.y / ray.direction.y;
-      if (t > 0) this.ground.set(ray.origin.x + ray.direction.x * t, 0, ray.origin.z + ray.direction.z * t);
-    }
+    const t = ray.direction.y < -1e-4 ? -ray.origin.y / ray.direction.y : -1;
+    this.groundOk = this.mouse.inside && t > 0;
+    if (this.groundOk) this.ground.set(ray.origin.x + ray.direction.x * t, 0, ray.origin.z + ray.direction.z * t);
   }
 
   /** Screen position (CSS px) of a world point. */
@@ -399,22 +400,21 @@ export class Game {
       if (t) msg.target = t;
       if (t && t !== me.targetId) this.setTarget(t);
     } else if (ab.target === 'ally') {
-      const cand = [this.hoverAlly, this.hoverId, me.targetId].find((id) => id && st.players.get(id)?.alive);
+      // a party frame under the mouse (deliberate), then the chosen target, then an ally under the cursor
+      const cand = [this.hoverAlly, me.targetId, this.hoverId].find((id) => id && st.players.get(id)?.alive);
       msg.target = cand || net.sessionId;
     } else if (ab.target === 'deadAlly') {
-      const cand = [this.hoverAlly, this.hoverId, me.targetId].find((id) => id && st.players.get(id) && !st.players.get(id)!.alive);
+      const cand = [this.hoverAlly, me.targetId, this.hoverId].find((id) => id && st.players.get(id) && !st.players.get(id)!.alive);
       if (cand) msg.target = cand;
     } else if (ab.target === 'point') {
-      const foe = me.targetId && st.enemies.get(me.targetId)?.alive ? this.unitPos(me.targetId) : undefined;
-      const aim = groundAim(ab, foe, { x: this.ground.x, z: this.ground.z });
-      if (aim === foe) aimAt = foe; // no point sent: the server drops it on the target where it really is now
-      else {
-        let { x, z } = aim;
-        const px = this.controller.x, pz = this.controller.z;
-        const d = dist(px, pz, x, z);
-        if (d > ab.range - 0.5) { const k = (ab.range - 0.5) / d; x = px + (x - px) * k; z = pz + (z - pz) * k; }
-        msg.x = x; msg.z = z;
-      }
+      const self = { x: this.controller.x, z: this.controller.z };
+      const enemy = me.targetId && st.enemies.get(me.targetId)?.alive ? this.unitPos(me.targetId) : undefined;
+      const allyId = [this.hoverAlly, me.targetId].find((id) => id && st.players.get(id)?.alive);
+      const ally = allyId ? this.unitPos(allyId) : undefined;
+      const cursor = this.groundOk && dist(self.x, self.z, this.ground.x, this.ground.z) <= ab.range ? { x: this.ground.x, z: this.ground.z } : undefined;
+      const aim = groundAim(ab, { enemy, ally, self }, cursor);
+      if (aim === enemy) aimAt = enemy; // no point sent: the server drops it on the target where it really is now
+      else { msg.x = aim.x; msg.z = aim.z; }
     }
     // turn toward what we act on for a moment, so attacks look aimed even while walking
     const at = aimAt ?? (msg.target && msg.target !== net.sessionId ? this.unitPos(msg.target)
