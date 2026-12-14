@@ -5,3 +5,4 @@ dist
 data/*.sqlite*
 test-results
 playwright-report
+.asset-cache
