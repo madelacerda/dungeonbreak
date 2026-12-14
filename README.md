@@ -60,7 +60,7 @@ Use `CLIENT_PORT=3100 pnpm dev` if 3000 is busy.
 | Drag with left mouse | Turn the camera around your hero |
 | Drag with right mouse | Turn the camera and steer: your hero faces where the camera looks (strafe with A/D) |
 | Both mouse buttons | Run forward |
-| Left click | Target enemy / ally (ground spells land at the cursor) |
+| Left click | Target enemy / ally. Damage ground spells (Meteor, Burning Ground) land on your enemy target, or at the cursor with no target; Radiant Circle lands at the cursor |
 | Tab | Cycle nearest enemies |
 | F1–F4 | Target party member (or hover a party frame: heals go to the hovered ally) |
 | 1 – 5 | Abilities |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GameState, computeStats } from '@dungeonbreak/shared';
+import { ABILITIES, GameState, computeStats, groundAim } from '@dungeonbreak/shared';
 import { World } from '../../apps/server/src/sim/world.ts';
 
 function setup(heroes = ['vanguard', 'emberweaver']) {
@@ -94,5 +94,14 @@ describe('combat rules', () => {
     // straight ahead (walls may nudge it sideways a little), not toward the enemy to the east
     expect(Math.abs(mage.s.x - x0)).toBeLessThan(1);
     expect(mage.s.z - z0).toBeGreaterThan(3);
+  });
+
+  it('harmful ground spells land on the enemy target; without one, at the cursor', () => {
+    const target = { x: 10, z: 20 }, cursor = { x: -5, z: 3 };
+    expect(groundAim(ABILITIES.meteor, target, cursor)).toEqual(target);
+    expect(groundAim(ABILITIES.burning_ground, target, cursor)).toEqual(target);
+    expect(groundAim(ABILITIES.meteor, undefined, cursor)).toEqual(cursor);
+    // a healing circle stays where the healer aims it
+    expect(groundAim(ABILITIES.radiant_circle, target, cursor)).toEqual(cursor);
   });
 });

@@ -3,7 +3,7 @@ import {
   MeshBuilder, PointLight, Scene, ShadowGenerator, StandardMaterial, Vector3,
 } from '@babylonjs/core';
 import {
-  ABILITIES, AURAS, DUNGEONS, ENEMIES, HEROES, HERO_ORDER, angleDiff, angleTo, dist, hitsInFront, tileToWorld,
+  ABILITIES, AURAS, DUNGEONS, ENEMIES, HEROES, HERO_ORDER, angleDiff, angleTo, dist, groundAim, hitsInFront, tileToWorld,
   type AbilityDef, type CastMsg, type CombatEvent, type DungeonDef, type EnemyState, type GameState, type PlayerState,
 } from '@dungeonbreak/shared';
 import { audio } from '../audio.ts';
@@ -393,6 +393,7 @@ export class Game {
     if (!ab) return;
     const msg: CastMsg = { id: abilityId };
     const st = net.state;
+    let aimAt: { x: number; z: number } | undefined;
     if (ab.target === 'enemy') {
       const t = me.targetId && st.enemies.get(me.targetId)?.alive ? me.targetId : (this.hoverId && st.enemies.get(this.hoverId)?.alive ? this.hoverId : '');
       if (t) msg.target = t;
@@ -404,16 +405,21 @@ export class Game {
       const cand = [this.hoverAlly, this.hoverId, me.targetId].find((id) => id && st.players.get(id) && !st.players.get(id)!.alive);
       if (cand) msg.target = cand;
     } else if (ab.target === 'point') {
-      let { x, z } = this.ground;
-      const px = this.controller.x, pz = this.controller.z;
-      const d = dist(px, pz, x, z);
-      if (d > ab.range - 0.5) { const k = (ab.range - 0.5) / d; x = px + (x - px) * k; z = pz + (z - pz) * k; }
-      msg.x = x; msg.z = z;
+      const foe = me.targetId && st.enemies.get(me.targetId)?.alive ? this.unitPos(me.targetId) : undefined;
+      const aim = groundAim(ab, foe, { x: this.ground.x, z: this.ground.z });
+      if (aim === foe) aimAt = foe; // no point sent: the server drops it on the target where it really is now
+      else {
+        let { x, z } = aim;
+        const px = this.controller.x, pz = this.controller.z;
+        const d = dist(px, pz, x, z);
+        if (d > ab.range - 0.5) { const k = (ab.range - 0.5) / d; x = px + (x - px) * k; z = pz + (z - pz) * k; }
+        msg.x = x; msg.z = z;
+      }
     }
     // turn toward what we act on for a moment, so attacks look aimed even while walking
-    const at = msg.target && msg.target !== net.sessionId ? this.unitPos(msg.target)
+    const at = aimAt ?? (msg.target && msg.target !== net.sessionId ? this.unitPos(msg.target)
       : msg.x !== undefined ? { x: msg.x, z: msg.z! }
-      : hitsInFront(ab) && me.targetId && st.enemies.get(me.targetId)?.alive ? this.unitPos(me.targetId) : undefined;
+      : hitsInFront(ab) && me.targetId && st.enemies.get(me.targetId)?.alive ? this.unitPos(me.targetId) : undefined);
     if (at) { this.faceAt = { x: at.x, z: at.z }; this.faceUntil = performance.now() + 700; }
     this.predictCast(me, ab);
     net.send('cast', msg);

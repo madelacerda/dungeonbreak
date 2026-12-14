@@ -141,3 +141,10 @@ export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries([...hero
 
 /** Abilities that hit a cone in front of the caster: casting one turns the caster toward its enemy target. */
 export const hitsInFront = (ab: AbilityDef) => ab.effects.some((e) => 'area' in e && e.area?.shape === 'cone' && (e as { around?: string }).around !== 'target');
+
+/**
+ * Where a ground spell lands: a harmful one on the enemy you are fighting (as players expect from
+ * tab-targeting), otherwise, or with no target, wherever the mouse points.
+ */
+export const groundAim = <P extends { x: number; z: number }>(ab: AbilityDef, enemyTarget: P | undefined, cursor: P): P =>
+  enemyTarget && !ab.effects.some((e) => e.type === 'heal') ? enemyTarget : cursor;
