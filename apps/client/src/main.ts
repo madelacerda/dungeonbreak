@@ -112,6 +112,7 @@ function onJoined() {
   room.onMessage('ev', (ev: CombatEvent[]) => game.handleEvents(ev));
   room.onMessage('announce', (a: Announce) => { hud?.announce(a); if (a.kind === 'boss') audio.play('boss_warn', { volume: 0.5 }); });
   room.onMessage('err', (m: string) => {
+    game.cancelPrediction();
     if (m === 'Already casting') return; /* pressing keys mid-cast is normal */
     hud?.error(m); audio.play('ui_error', { volume: 0.4, throttle: 300 }); if (!hud) toast(m);
   });
@@ -218,7 +219,12 @@ game.load((f) => {
 }).then(async () => {
   loading = null;
   if (await net.tryResume()) { onJoined(); toast('Rejoined your party.'); }
-  else showMenu();
+  else if (screen?.querySelector('.menu .loading-bar')) {
+    // finish the menu in place: re-rendering it would replace the name field mid-typing and drop the keystrokes
+    screen.querySelectorAll<HTMLButtonElement>('button[disabled]').forEach((b) => { b.disabled = false; });
+    screen.querySelector('.loading-bar')?.parentElement?.remove();
+    game.showMenuScene(true);
+  } else showMenu();
 }).catch((err) => {
   console.error(err);
   ui.append(h('div.screen', null, h('div.menu.panel', null, h('h2', null, 'Failed to load'), h('p.muted', null, String(err)))));

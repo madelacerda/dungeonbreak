@@ -11,6 +11,9 @@ async function openPlayer(browser: Browser, name: string) {
   await page.getByPlaceholder('Your name').fill(name);
   // wait for assets to finish loading (buttons enabled)
   await expect(page.getByRole('button', { name: 'Create party' })).toBeEnabled({ timeout: 60_000 });
+  // the name must survive the menu re-render when loading finishes
+  await expect(page.getByPlaceholder('Your name')).toHaveValue(name);
+  expect(await page.evaluate(() => localStorage.getItem('dungeonbreak.name'))).toBe(name);
   return page;
 }
 
