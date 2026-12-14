@@ -230,7 +230,8 @@ export class Game {
       seen.add(id);
       let v = this.views.get(id);
       if (v && v.type !== p.hero) { v.dispose(); this.views.delete(id); v = undefined; }
-      if (!v) { v = new EntityView(this.scene, this.assets, 'player', id, p.hero, this.shadows); this.views.set(id, v); v.pushSnap(st.time, p.x, p.z, p.rot); }
+      if (!v) { v = new EntityView(this.scene, this.assets, 'player', id, p.hero, this.shadows); this.views.set(id, v); }
+      v.pushSnap(st.time, p.x, p.z, p.rot); // one snapshot per server patch (same time = no-op)
       if (id === net.sessionId) {
         v.setPose(this.controller.x, this.controller.z, this.facing(me!), dt);
         v.updateAnim(p.alive, p.castId, false, v.rot);
@@ -243,7 +244,8 @@ export class Game {
     st.enemies.forEach((e, id) => {
       seen.add(id);
       let v = this.views.get(id);
-      if (!v) { v = new EntityView(this.scene, this.assets, 'enemy', id, e.kind, this.shadows); this.views.set(id, v); v.pushSnap(st.time, e.x, e.z, e.rot); }
+      if (!v) { v = new EntityView(this.scene, this.assets, 'enemy', id, e.kind, this.shadows); this.views.set(id, v); }
+      v.pushSnap(st.time, e.x, e.z, e.rot);
       v.interpolate(renderT, dt);
       v.updateAnim(e.alive, e.castId, e.engaged, v.rot);
       v.apply(dt);

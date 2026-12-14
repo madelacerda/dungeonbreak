@@ -4,7 +4,7 @@ import {
 } from '@dungeonbreak/shared';
 import { audio } from '../audio.ts';
 import { net } from '../net.ts';
-import { equipItem, fetchInfo, salvageItem, saveName } from '../profile.ts';
+import { equipItem, fetchInfo, salvageItem, saveName, savedName } from '../profile.ts';
 import { ACTIONS, keyLabel, resetBinds, saveSettings, settings } from '../settings.ts';
 import { clear, esc, fmtNum, fmtTime, h, hideTooltip, icon, tooltip } from './dom.ts';
 
@@ -52,7 +52,8 @@ export function menuScreen(name: string, loading: number | null, a: MenuActions,
   const codeIn = h('input.text', { placeholder: 'CODE', maxlength: 4, value: pendingCode }) as HTMLInputElement;
   nameIn.addEventListener('input', () => saveName(nameIn.value.trim().slice(0, 16)));
   codeIn.addEventListener('input', () => { pendingCode = codeIn.value.toUpperCase(); });
-  const getName = () => nameIn.value.trim().slice(0, 16) || 'Adventurer';
+  // the menu can be re-rendered while typing (assets finishing); the saved name covers that gap
+  const getName = () => (nameIn.value.trim() || savedName()).slice(0, 16) || 'Adventurer';
   const lan = h('div.menu-foot.muted');
   (info ??= fetchInfo().catch(() => { info = null; return { lan: [], tickRate: 0 }; })).then((i) => { lan.innerHTML = i.lan.length ? `Friends on your network can open<br><b>${i.lan.map(esc).join('<br>')}</b>` : ''; }).catch(() => {});
   const disabled = loading !== null;

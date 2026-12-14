@@ -76,7 +76,8 @@ function toast(msg: string) {
 function showMenu() {
   lobbyKey = '';
   game.showMenuScene(loading === null);
-  show(menuScreen(savedName(), loading, {
+  const typed = ui.querySelector<HTMLInputElement>('input[placeholder="Your name"]')?.value.trim();
+  show(menuScreen(typed || savedName(), loading, {
     create: (name) => enter(() => net.create({ name, profileId: profileId(), hero: armoryHero })),
     join: (name, code) => enter(() => net.join(code, { name, profileId: profileId(), hero: armoryHero })),
     solo: (name, hero) => enter(() => net.create({ name, profileId: profileId(), hero, solo: true })),
