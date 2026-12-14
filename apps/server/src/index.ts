@@ -1,0 +1,66 @@
+import { defineServer, defineRoom } from '@colyseus/core';
+import { WebSocketTransport } from '@colyseus/ws-transport';
+import express from 'express';
+import { existsSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import { join } from 'node:path';
+import { ROOM_NAME } from '@dungeonbreak/shared';
+import { DungeonRoom } from './rooms/DungeonRoom.ts';
+import { Store } from './db.ts';
+import { config } from './config.ts';
+
+const store = new Store(config.dbFile);
+DungeonRoom.store = store;
+
+export function lanUrls(port: number): string[] {
+  const out: string[] = [];
+  for (const list of Object.values(networkInterfaces())) {
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) out.push(`http://${a.address}:${port}`);
+  }
+  return out;
+}
+
+const server = defineServer({
+  rooms: { [ROOM_NAME]: defineRoom(DungeonRoom) },
+  transport: new WebSocketTransport({ pingInterval: 3000, pingMaxRetries: 3 }),
+  greet: false,
+  express: (app) => {
+    app.use(express.json({ limit: '16kb' }));
+    const pid = (v: unknown) => String(v ?? '').slice(0, 64);
+    app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
+    app.get('/api/info', (_req, res) => {
+      const publicPort = Number(process.env.PUBLIC_PORT ?? (config.serveClient ? config.port : 3000));
+      res.json({ lan: lanUrls(publicPort), tickRate: config.tickRate });
+    });
+    app.get('/api/profile/:id', (req, res) => {
+      const p = store.profile(pid(req.params.id));
+      if (!p) { res.status(404).json({ error: 'not found' }); return; }
+      res.json(p);
+    });
+    app.post('/api/profile/:id', (req, res) => {
+      const id = pid(req.params.id);
+      if (!id) { res.status(400).end(); return; }
+      store.ensureProfile(id, String(req.body?.name ?? 'Adventurer').slice(0, 16));
+      res.json(store.profile(id));
+    });
+    app.post('/api/profile/:id/equip', (req, res) => {
+      const ok = store.equip(pid(req.params.id), String(req.body?.itemId ?? ''));
+      res.status(ok ? 200 : 400).json(store.profile(pid(req.params.id)));
+    });
+    app.post('/api/profile/:id/salvage', (req, res) => {
+      const ok = store.salvage(pid(req.params.id), String(req.body?.itemId ?? ''));
+      res.status(ok ? 200 : 400).json(store.profile(pid(req.params.id)));
+    });
+    if (config.serveClient && existsSync(config.clientDist)) {
+      app.use(express.static(config.clientDist, { maxAge: '1h', index: 'index.html' }));
+      app.get(/^\/(?!api|matchmake).*/, (_req, res) => res.sendFile(join(config.clientDist, 'index.html')));
+    }
+  },
+});
+
+await server.listen(config.port, config.host);
+console.log(`\n  Dungeonbreak server — tick ${config.tickRate} Hz, db ${config.dbFile}`);
+if (config.serveClient) {
+  console.log('  Share one of these with your party:');
+  for (const u of lanUrls(config.port)) console.log(`    ${u}`);
+} else console.log(`  Game server on :${config.port} (the client dev server proxies to it)`);

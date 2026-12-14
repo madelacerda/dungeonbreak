@@ -1,0 +1,20 @@
+{
+  "name": "@dungeonbreak/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.39.0",
+    "@babylonjs/loaders": "^9.39.0",
+    "@colyseus/sdk": "^0.18.10",
+    "@dungeonbreak/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}
