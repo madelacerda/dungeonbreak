@@ -30,10 +30,15 @@ Last updated: 2026-12-14 · branch `feat/dungeonbreak-mvp`
 
 ## Next steps
 
-Roadmap (stages and gates): https://claude.ai/artifact/SDzmjvkmeVTxrThr4cisBM
+Roadmap and backlog (stages, gates, one status per item): https://claude.ai/artifact/SDzmjvkmeVTxrThr4cisBM
 
-0. Stage 1, movement feel: built (smooth local movement, smoothed run animation, face-where-you-walk with rate-limited turning, cast prediction, hit recoil). Playtested 2026-12-14 ("mejoraron bastante"). WoW-style orbiting camera built (drag to turn, right button steers, walls pull it in or lift it); needs a playtest.
-1. Playtest with real coworkers on the LAN; measure FPS on a Windows office laptop at Low/Medium.
-2. Playtest solo at +3…+8 to tune difficulty now that companions play well.
-3. A full human clear including both bosses, chest and loot screen (so far verified via the headless sim and the integration test, not end-to-end in the browser).
-4. gzip static files / code-split Babylon to cut first load.
+Stage 1 (movement feel + WoW-style camera) passed the user's playtest on 2026-12-14. Stage 2, "ready to play with the team", in proposed order:
+
+1. E2-1 push the branch to a private remote (waiting on the user: which host and account).
+2. E2-2 controls screen (F1) and a hint on the first run.
+3. E2-3 cut the 8 MB first load: gzip and split Babylon.
+4. E2-4 show the host's IP in Docker mode.
+5. E2-5 browser e2e of a full run (both bosses, chest, loot).
+6. E2-6 / E2-7 user: FPS on a Windows office laptop, then a full 4-person run on the LAN (the stage gate).
+
+Later stages (polish, balance, content) are listed in the roadmap backlog.
