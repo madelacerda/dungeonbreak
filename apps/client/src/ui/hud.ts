@@ -266,9 +266,9 @@ export class Hud implements HudHooks {
     E.wipe.style.opacity = String(Math.max(this.hurtT * 0.8, st.wipeUntil > now ? 1 : 0));
 
     // player cast bar
-    const casting = me.castId && ABILITIES[me.castId] && me.castEnd > now;
-    E.pcast.style.display = casting ? '' : 'none';
-    if (casting) { const tot = me.castEnd - me.castStart; this.pc.set(now - me.castStart, tot, `${ABILITIES[me.castId].name}  ${(me.castEnd - now).toFixed(1)}`); }
+    const mc = this.game.myCast(me); // includes a cast predicted on the key press
+    E.pcast.style.display = mc ? '' : 'none';
+    if (mc) this.pc.set(now - mc.start, mc.end - mc.start, `${ABILITIES[mc.id].name}  ${Math.max(0, mc.end - now).toFixed(1)}`);
 
     // target frame
     const tid = me.targetId;
@@ -315,7 +315,7 @@ export class Hud implements HudHooks {
       s.el.classList.toggle('nores', !!ab.cost && me.res < ab.cost);
       const oor = ab.target === 'enemy' && ab.range > 0 && !!tPos && !!te && dist(myX, myZ, tPos.x, tPos.z) > ab.range + (ENEMIES[te.kind]?.radius ?? 0.6);
       s.el.classList.toggle('oor', oor);
-      s.el.classList.toggle('casting', me.castId === s.id);
+      s.el.classList.toggle('casting', mc?.id === s.id);
     }
 
     // death / release

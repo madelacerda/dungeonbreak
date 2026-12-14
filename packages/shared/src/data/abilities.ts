@@ -138,3 +138,6 @@ const enemyAbilities: AbilityDef[] = [
 ];
 
 export const ABILITIES: Record<string, AbilityDef> = Object.fromEntries([...heroAbilities, ...enemyAbilities].map((a) => [a.id, a]));
+
+/** Abilities that hit a cone in front of the caster: casting one turns the caster toward its enemy target. */
+export const hitsInFront = (ab: AbilityDef) => ab.effects.some((e) => 'area' in e && e.area?.shape === 'cone' && (e as { around?: string }).around !== 'target');

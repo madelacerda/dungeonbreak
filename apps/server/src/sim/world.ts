@@ -1,7 +1,7 @@
 import {
   ABILITIES, AURAS, DUNGEONS, ENEMIES, ZONES, AuraState, EnemyState, PlayerState, ZoneState,
   BASE_GCD, DEATH_PENALTY, INPUT_RATE, INTERACT_RANGE, OOC_REGEN_DELAY, PLAYER_SPEED, RELEASE_DELAY,
-  angleTo, armorReduction, difficultyScaling, dist, findPath, hasLineOfSight, inArea, makeRng, moveWithCollision,
+  angleTo, armorReduction, difficultyScaling, dist, findPath, hasLineOfSight, hitsInFront, inArea, makeRng, moveWithCollision,
   roomAt, tileToWorld,
   type AbilityDef, type Announce, type Area, type CastMsg, type CombatEvent, type DungeonDef, type Effect,
   type GameState, type HeroStats, type InputMsg, type Rng,
@@ -401,7 +401,11 @@ export class World {
     if (ab.id === 'revive' && this.inCombat) return 'Cannot revive in combat';
     const t = this.resolvePlayerTarget(p, ab, m);
     if (typeof t === 'string') return t;
+    // auto-face what the ability acts on (WoW-style): its target, its ground point, or the current enemy target
+    const enemyTarget = this.enemies.get(s.targetId);
     if (t.target && t.target !== p) s.rot = angleTo(s.x, s.z, t.target.s.x, t.target.s.z);
+    else if (ab.target === 'point' && dist(s.x, s.z, t.point.x, t.point.z) > 0.5) s.rot = angleTo(s.x, s.z, t.point.x, t.point.z);
+    else if (hitsInFront(ab) && enemyTarget?.s.alive) s.rot = angleTo(s.x, s.z, enemyTarget.s.x, enemyTarget.s.z);
     if (ab.gcd !== false) s.gcdEnd = this.now + Math.max(0.75, BASE_GCD / hasteOf(p));
     if (ab.castTime > 0) {
       const ct = ab.castTime / hasteOf(p);

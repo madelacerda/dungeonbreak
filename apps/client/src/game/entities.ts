@@ -15,6 +15,10 @@ export class EntityView {
   snaps: Snap[] = [];
   x = 0; z = 0; rot = 0;
   vx = 0; vz = 0;
+  private moving = false;
+  /** recoil offset from a hit, decays back to zero; and a brief freeze of the attacker's swing */
+  private currentSpeed = 1;
+  private kx = 0; private kz = 0; private pauseUntil = 0;
   height: number;
   private base = '';
   private current?: AnimationGroup;
@@ -71,17 +75,42 @@ export class EntityView {
       this.x = b.x; this.z = b.z;
       this.rot = lerpAngle(this.rot, b.rot, Math.min(1, dt * 12));
     }
-    if (dt > 0) { this.vx = (this.x - px) / dt; this.vz = (this.z - pz) / dt; }
+    this.trackVelocity(this.x - px, this.z - pz, dt);
     while (s.length > 2 && s[1].t < renderT - 0.5) s.shift();
   }
 
   setPose(x: number, z: number, rot: number, dt: number) {
-    if (dt > 0) { this.vx = (x - this.x) / dt; this.vz = (z - this.z) / dt; }
+    this.trackVelocity(x - this.x, z - this.z, dt);
     this.x = x; this.z = z; this.rot = rot;
   }
 
+  /** Smoothed velocity: a single frame without movement must not flip the run animation off. */
+  private trackVelocity(dx: number, dz: number, dt: number) {
+    if (dt <= 0) return;
+    if (Math.hypot(dx, dz) > 3) { this.vx = 0; this.vz = 0; return; } // teleport / dash: not running
+    const k = Math.min(1, dt * 14);
+    this.vx += (dx / dt - this.vx) * k;
+    this.vz += (dz / dt - this.vz) * k;
+  }
+
+  /** Knock the model back a little, away from (fromX, fromZ). Purely visual. */
+  recoil(fromX: number, fromZ: number, strength: number) {
+    const dx = this.x - fromX, dz = this.z - fromZ, m = Math.hypot(dx, dz) || 1;
+    this.kx = (dx / m) * strength; this.kz = (dz / m) * strength;
+  }
+
+  /** Freeze the current animation for a few milliseconds: the swing "connects". */
+  hitPause(ms: number) {
+    if (!this.current || this.deadPlayed) return;
+    this.pauseUntil = performance.now() + ms;
+    this.current.speedRatio = 0.05;
+  }
+
   apply(dt: number) {
-    this.root.position.set(this.x, 0, this.z);
+    const decay = Math.exp(-dt * 18);
+    this.kx *= decay; this.kz *= decay;
+    this.root.position.set(this.x + this.kx, 0, this.z + this.kz);
+    if (this.pauseUntil && performance.now() > this.pauseUntil) { this.pauseUntil = 0; if (this.current) this.current.speedRatio = this.currentSpeed; }
     this.root.rotation.y = this.rot;
     if (this.flashT > 0) {
       this.flashT = Math.max(0, this.flashT - dt);
@@ -96,6 +125,8 @@ export class EntityView {
     if (this.current === g && g.isPlaying && loop) return;
     this.current?.stop();
     this.current = g;
+    this.currentSpeed = speed;
+    this.pauseUntil = 0;
     g.start(loop, speed, g.from, g.to, false);
   }
 
@@ -124,14 +155,15 @@ export class EntityView {
     const speed = Math.hypot(this.vx, this.vz);
     let next: string;
     if (casting) next = this.castAnim;
-    else if (speed > 0.6) {
+    else if (speed > (this.moving ? 0.8 : 1.6)) { // hysteresis: start running clearly, stop only when nearly still
       const moveAng = Math.atan2(this.vx, this.vz);
       const d = Math.abs(angleDiff(moveAng, facing));
       if (this.kind === 'enemy' || d < Math.PI / 4) next = 'Running_A';
       else if (d > (Math.PI * 3) / 4) next = 'Walking_Backwards';
       else next = angleDiff(moveAng, facing) > 0 ? 'Running_Strafe_Right' : 'Running_Strafe_Left';
       if (!this.char.anims.has(next)) next = 'Running_A';
-    } else next = engaged && this.char.anims.has('Idle_Combat') ? 'Idle_Combat' : this.idleAnim;
+      this.moving = true;
+    } else { this.moving = false; next = engaged && this.char.anims.has('Idle_Combat') ? 'Idle_Combat' : this.idleAnim; }
     if (next !== this.base || !this.current?.isPlaying) {
       this.base = next;
       this.play(next, true, next === 'Running_A' ? Math.min(1.4, Math.max(0.8, speed / 5.5)) : 1);

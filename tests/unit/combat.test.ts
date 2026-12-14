@@ -74,4 +74,25 @@ describe('combat rules', () => {
     w.tick(0.05);
     expect(p.s.x - x0).toBeLessThanOrEqual(6.5 / 20 + 1e-6);
   });
+
+  it('frontal abilities turn the caster toward its target; a forward blink does not', () => {
+    const { w } = setup();
+    const e = nearbyEnemy(w);
+    const tank = w.players.get('p0')!;
+    tank.s.rot = Math.PI; // facing away from the enemy
+    tank.s.res = 100;
+    w.setTarget('p0', e.id);
+    const hp0 = e.s.hp;
+    expect(w.requestCast('p0', { id: 'cleave' })).toBeNull();
+    expect(e.s.hp).toBeLessThan(hp0);
+
+    const mage = w.players.get('p1')!;
+    mage.s.x = e.s.x - 12; mage.s.z = e.s.z - 12; mage.s.rot = 0; // facing north, enemy to the north-east
+    w.setTarget('p1', e.id);
+    const x0 = mage.s.x, z0 = mage.s.z;
+    expect(w.requestCast('p1', { id: 'blink' })).toBeNull();
+    // straight ahead (walls may nudge it sideways a little), not toward the enemy to the east
+    expect(Math.abs(mage.s.x - x0)).toBeLessThan(1);
+    expect(mage.s.z - z0).toBeGreaterThan(3);
+  });
 });

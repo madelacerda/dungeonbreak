@@ -14,6 +14,8 @@ export class Controller {
   pending: PendingInput[] = [];
   /** predicted simulation position */
   px = 0; pz = 0;
+  /** the last fixed step's movement: rendering eases through it instead of jumping at 20 Hz */
+  private lastDx = 0; private lastDz = 0;
   /** visual error offset, decays to zero so corrections are smooth */
   ex = 0; ez = 0;
   rot = 0;
@@ -64,8 +66,9 @@ export class Controller {
 
   private step(me: PlayerState, dx: number, dz: number) {
     const speed = (PLAYER_SPEED * this.speedMult(me)) / INPUT_RATE;
-    if (!speed || (!dx && !dz)) return;
+    if (!speed || (!dx && !dz)) { this.lastDx = 0; this.lastDz = 0; return; }
     const p = moveWithCollision(this.map, this.px, this.pz, dx * speed, dz * speed, PLAYER_RADIUS);
+    this.lastDx = p.x - this.px; this.lastDz = p.z - this.pz;
     this.px = p.x; this.pz = p.z;
   }
 
@@ -84,6 +87,7 @@ export class Controller {
       this.pending.push({ seq, dx, dz });
       if (this.pending.length > 60) this.pending.shift();
       if (me.alive) this.step(me, dx, dz); // the server cancels non-moveCast casts when we move
+      else { this.lastDx = 0; this.lastDz = 0; }
     }
     const decay = Math.exp(-dt * 10);
     this.ex *= decay; this.ez *= decay;
@@ -96,8 +100,10 @@ export class Controller {
     this.lastAck = me.ackSeq;
     while (this.pending.length && this.pending[0].seq <= me.ackSeq) this.pending.shift();
     const oldX = this.px + this.ex, oldZ = this.pz + this.ez;
+    const keepDx = this.lastDx, keepDz = this.lastDz;
     this.px = me.x; this.pz = me.z;
     if (me.alive) for (const p of this.pending) this.step(me, p.dx, p.dz);
+    this.lastDx = keepDx; this.lastDz = keepDz; // replay must not change what is being eased through
     const errX = oldX - this.px, errZ = oldZ - this.pz;
     const err = Math.hypot(errX, errZ);
     if (err > 3) { this.ex = 0; this.ez = 0; } // teleports, dashes, respawns: snap
@@ -105,12 +111,14 @@ export class Controller {
   }
 
   reset(me: PlayerState) {
-    this.px = me.x; this.pz = me.z; this.ex = 0; this.ez = 0;
+    this.px = me.x; this.pz = me.z; this.ex = 0; this.ez = 0; this.lastDx = 0; this.lastDz = 0;
     this.pending = []; this.lastAck = me.ackSeq; this.seq = Math.max(this.seq, me.ackSeq); this.initialized = true;
   }
 
   invalidate() { this.initialized = false; }
 
-  get x() { return this.px + this.ex; }
-  get z() { return this.pz + this.ez; }
+  /** Rendered position: between the previous and the current fixed step, plus the decaying correction. */
+  get x() { return this.px - this.lastDx * (1 - this.alpha) + this.ex; }
+  get z() { return this.pz - this.lastDz * (1 - this.alpha) + this.ez; }
+  private get alpha() { return Math.min(1, this.acc * INPUT_RATE); }
 }

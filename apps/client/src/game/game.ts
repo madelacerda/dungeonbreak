@@ -3,8 +3,8 @@ import {
   MeshBuilder, PointLight, Scene, ShadowGenerator, StandardMaterial, Vector3,
 } from '@babylonjs/core';
 import {
-  ABILITIES, AURAS, DUNGEONS, ENEMIES, HEROES, HERO_ORDER, angleTo, dist, tileToWorld,
-  type CastMsg, type CombatEvent, type DungeonDef, type EnemyState, type GameState, type PlayerState,
+  ABILITIES, AURAS, DUNGEONS, ENEMIES, HEROES, HERO_ORDER, angleDiff, angleTo, dist, hitsInFront, tileToWorld,
+  type AbilityDef, type CastMsg, type CombatEvent, type DungeonDef, type EnemyState, type GameState, type PlayerState,
 } from '@dungeonbreak/shared';
 import { audio } from '../audio.ts';
 import { net } from '../net.ts';
@@ -23,6 +23,7 @@ export interface HudHooks {
   error(msg: string): void;
 }
 
+const TURN_RATE = 15; // rad/s
 const INTERP_DELAY = 0.1;
 const TORCH_LIGHTS: Record<Quality, number> = { low: 0, medium: 4, high: 6 };
 
@@ -44,6 +45,15 @@ export class Game {
   hoverId = '';
   /** ally under the mouse on the party frames (mouseover healing) */
   hoverAlly = '';
+  /** local hero's rendered facing, and a point to keep facing briefly after acting */
+  private myRot = 0;
+  private faceAt: { x: number; z: number } | null = null;
+  private faceUntil = 0;
+  /**
+   * A cast shown before the server confirms it (one round trip later): the cast animation and bar
+   * start on the key press. Cleared when the server's own cast state or effect arrives, or on an error.
+   */
+  predicted: { id: string; start: number; end: number; at: number } | null = null;
   fps = 0;
   quality: Quality = settings.quality;
   private shadows?: ShadowGenerator;
@@ -224,6 +234,7 @@ export class Game {
   private syncWorld(st: GameState, dt: number) {
     const me = st.players.get(net.sessionId);
     const renderT = net.serverNow() - INTERP_DELAY;
+    if (me) this.updateFacing(me, dt);
     const seen = new Set<string>();
 
     st.players.forEach((p, id) => {
@@ -234,7 +245,8 @@ export class Game {
       v.pushSnap(st.time, p.x, p.z, p.rot); // one snapshot per server patch (same time = no-op)
       if (id === net.sessionId) {
         v.setPose(this.controller.x, this.controller.z, this.facing(me!), dt);
-        v.updateAnim(p.alive, p.castId, false, v.rot);
+        if (this.predicted && (p.castId === this.predicted.id || performance.now() - this.predicted.at > 400)) this.predicted = null;
+        v.updateAnim(p.alive, this.myCast(p)?.id ?? '', false, v.rot);
       } else {
         v.interpolate(renderT, dt);
         v.updateAnim(p.alive, p.castId, false, v.rot);
@@ -274,17 +286,53 @@ export class Game {
     this.updateRings(st, me);
   }
 
-  /** Characters face the mouse when it's over the canvas, otherwise their movement direction. */
-  facing(me: PlayerState) {
+  /** Where the local hero wants to face, WoW-style: where it walks; toward what it attacks. */
+  private desiredFacing(me: PlayerState): number {
     if (!me.alive) return me.rot;
-    if (me.targetId && me.castId) {
+    if (me.castId && me.targetId) {
       const t = this.unitPos(me.targetId);
       if (t) return angleTo(this.controller.x, this.controller.z, t.x, t.z);
     }
-    if (this.mouse.inside) return angleTo(this.controller.x, this.controller.z, this.ground.x, this.ground.z);
+    if (this.faceAt && performance.now() < this.faceUntil) return angleTo(this.controller.x, this.controller.z, this.faceAt.x, this.faceAt.z);
     const [dx, dz] = this.controller.moveDir();
-    return dx || dz ? Math.atan2(dx, dz) : this.views.get(net.sessionId)?.rot ?? me.rot;
+    if (dx || dz) return Math.atan2(dx, dz);
+    const e = me.targetId ? net.state.enemies.get(me.targetId) : undefined;
+    if (e?.alive && e.engaged && dist(this.controller.x, this.controller.z, e.x, e.z) < 30) return angleTo(this.controller.x, this.controller.z, e.x, e.z);
+    return this.myRot;
   }
+
+  /** Turns at a capped rate (a half turn in about 0.2 s) instead of snapping. */
+  private updateFacing(me: PlayerState, dt: number) {
+    const d = angleDiff(this.desiredFacing(me), this.myRot);
+    const max = TURN_RATE * dt;
+    this.myRot += Math.max(-max, Math.min(max, d));
+  }
+
+  facing(_me: PlayerState) { return this.myRot; }
+
+  /** Show the cast right away when the server will almost surely accept it. */
+  private predictCast(me: PlayerState, ab: AbilityDef) {
+    const now = net.serverNow();
+    const offGcdInstant = ab.gcd === false && ab.castTime === 0;
+    const busy = !!me.castId && me.castEnd > now;
+    const ready = (me.cds.get(ab.id) ?? 0) <= now && (ab.gcd === false || me.gcdEnd <= now + 0.05) && (ab.cost ?? 0) <= me.res;
+    if (!me.alive || !ready || (busy && !offGcdInstant) || this.predicted) return;
+    this.predicted = { id: ab.id, start: now, end: now + ab.castTime, at: performance.now() };
+    const v = this.views.get(net.sessionId);
+    if (ab.castTime > 0) v?.setCastAnim(ab.anim);
+    else v?.oneShot(ab.anim, 1.25);
+  }
+
+  /** The cast the local hero is in: the server's, or the predicted one until it answers. */
+  myCast(me: PlayerState): { id: string; start: number; end: number } | null {
+    const now = net.serverNow();
+    if (me.castId && me.castEnd > now) return { id: me.castId, start: me.castStart, end: me.castEnd };
+    const p = this.predicted;
+    if (p && ABILITIES[p.id].castTime > 0 && performance.now() - p.at < 400) return p;
+    return null;
+  }
+
+  cancelPrediction() { this.predicted = null; }
 
   unitPos(id: string): { x: number; z: number } | undefined {
     if (id === net.sessionId) return { x: this.controller.x, z: this.controller.z };
@@ -362,6 +410,12 @@ export class Game {
       if (d > ab.range - 0.5) { const k = (ab.range - 0.5) / d; x = px + (x - px) * k; z = pz + (z - pz) * k; }
       msg.x = x; msg.z = z;
     }
+    // turn toward what we act on for a moment, so attacks look aimed even while walking
+    const at = msg.target && msg.target !== net.sessionId ? this.unitPos(msg.target)
+      : msg.x !== undefined ? { x: msg.x, z: msg.z! }
+      : hitsInFront(ab) && me.targetId && st.enemies.get(me.targetId)?.alive ? this.unitPos(me.targetId) : undefined;
+    if (at) { this.faceAt = { x: at.x, z: at.z }; this.faceUntil = performance.now() + 700; }
+    this.predictCast(me, ab);
     net.send('cast', msg);
   }
 
@@ -432,6 +486,12 @@ export class Game {
             if (!isZone) audio.play('player_hurt', { volume: 0.6, throttle: 250 });
           } else if (mine) {
             this.hud?.floatText(e.t!, `${e.v}${e.c ? '!' : ''}`, 'dmg' + (e.c ? ' crit' : ''));
+            // direct hits (not damage over time or fire on the ground) land with weight
+            if (ab && src && tgt && !isZone) {
+              tgt.recoil(src.x, src.z, e.c ? 0.32 : 0.16);
+              if (ab.range <= 6) src.hitPause(e.c ? 90 : 55);
+              if (e.c) this.fx.shake(0.05, 0.12);
+            }
             audio.play(e.c ? 'hit_heavy' : 'hit', { volume: 0.5, throttle: 70 });
           } else if (settings.damageNumbers && st.enemies.has(e.t!) && e.s && st.players.has(e.s)) {
             this.hud?.floatText(e.t!, `${e.v}`, 'dmg small');
@@ -502,7 +562,9 @@ export class Game {
     }
     const ab = ABILITIES[a];
     if (!ab) return;
-    src?.oneShot(ab.anim, 1.25);
+    const p = this.predicted;
+    if (e.s === net.sessionId && p?.id === a && ab.castTime === 0) this.predicted = null; // its animation already played on the key press
+    else src?.oneShot(ab.anim, 1.25);
     const facing = src?.rot ?? 0;
     const sx = src?.x ?? e.x ?? 0, sz = src?.z ?? e.z ?? 0;
     if (ab.projectile && src && tgt) {
