@@ -1,6 +1,6 @@
 import { Room, type Client } from '@colyseus/core';
 import {
-  GameState, HEROES, HERO_ORDER, MAX_LEVEL, MAX_PARTY, companionGear, computeStats, generateItem, makeRng,
+  GameState, HEROES, HERO_ORDER, MAX_LEVEL, MAX_PARTY, cleanName, companionGear, computeStats, generateItem, isProfileId, makeRng,
   type CastMsg, type InputMsg, type JoinOptions, type RunResults,
 } from '@dungeonbreak/shared';
 import { World } from '../sim/world.ts';
@@ -19,8 +19,6 @@ function makeCode(): string {
     if (!usedCodes.has(c)) { usedCodes.add(c); return c; }
   }
 }
-
-const cleanName = (n: unknown) => String(n ?? '').replace(/[^\p{L}\p{N} _\-.]/gu, '').trim().slice(0, 16) || 'Adventurer';
 
 export class DungeonRoom extends Room<{ state: GameState }> {
   static store: Store;
@@ -69,8 +67,10 @@ export class DungeonRoom extends Room<{ state: GameState }> {
   override onJoin(client: Client, options: JoinOptions) {
     if (this.state.phase !== 'lobby') throw new Error('This run has already started.');
     const name = cleanName(options?.name);
-    const profileId = String(options?.profileId ?? '').slice(0, 64);
-    if (profileId) DungeonRoom.store.ensureProfile(profileId, name);
+    const profileId = options?.profileId ?? '';
+    if (!isProfileId(profileId)) throw new Error('Invalid profile. Reload the page and try again.');
+    if ([...this.profiles.values()].includes(profileId)) throw new Error('You are already in this party (another tab?).');
+    DungeonRoom.store.ensureProfile(profileId, name);
     this.profiles.set(client.sessionId, profileId);
     const taken = new Set([...this.state.players.values()].map((p) => p.hero));
     const wanted = options?.hero && HEROES[options.hero] ? options.hero : undefined;
@@ -83,7 +83,10 @@ export class DungeonRoom extends Room<{ state: GameState }> {
 
   override onDrop(client: Client) {
     const p = this.state.players.get(client.sessionId);
-    if (p) p.connected = false;
+    // a client whose join was refused never got a seat: allowing it to reconnect throws
+    // "not joined" outside any handler, which used to take the whole server down
+    if (!p) return;
+    p.connected = false;
     this.allowReconnection(client, config.reconnectSeconds);
   }
 

@@ -28,9 +28,9 @@ describe('multiplayer room', () => {
   it('two clients join by code, pick heroes, start, move and fight with authoritative state', async () => {
     const a = new Client(`http://localhost:${PORT}`);
     const b = new Client(`http://localhost:${PORT}`);
-    const ra: Room = await a.create(ROOM_NAME, { name: 'Ana', profileId: 'test-ana' });
+    const ra: Room = await a.create(ROOM_NAME, { name: 'Ana', profileId: 'test-ana-0123456789ab' });
     expect(ra.roomId).toMatch(/^[A-Z]{4}$/);
-    const rb: Room = await b.joinById(ra.roomId, { name: 'Ben', profileId: 'test-ben' });
+    const rb: Room = await b.joinById(ra.roomId, { name: 'Ben', profileId: 'test-ben-0123456789ab' });
     await until(() => ra.state.players?.size === 2);
 
     ra.send('hero', { hero: 'vanguard' });
@@ -73,7 +73,7 @@ describe('multiplayer room', () => {
 
   it('solo practice fills the party with companions', async () => {
     const c = new Client(`http://localhost:${PORT}`);
-    const r: Room = await c.create(ROOM_NAME, { name: 'Solo', profileId: 'test-solo', solo: true });
+    const r: Room = await c.create(ROOM_NAME, { name: 'Solo', profileId: 'test-solo-0123456789a', solo: true });
     r.send('hero', { hero: 'shadowblade' });
     r.send('start');
     await until(() => r.state.phase === 'countdown');
@@ -82,5 +82,25 @@ describe('multiplayer room', () => {
     expect(heroes).toContain('vanguard');
     expect(heroes).toContain('dawnkeeper');
     await r.leave();
+  });
+
+  it('profiles: ids are validated, names cleaned, and a profile holds one seat per party', async () => {
+    const api = (path: string, body: unknown) => fetch(`http://localhost:${PORT}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await api('/api/profile/abc', { name: 'Eve' })).status).toBe(400); // too short to be a real random id
+    expect((await api('/api/profile/has%20space%20and%20more%20chars', { name: 'Eve' })).status).toBe(400);
+    const okRes = await api('/api/profile/test-eve-0123456789ab', { name: '<img src=x onerror=alert(1)>Eve' });
+    expect(okRes.status).toBe(200);
+    expect((await okRes.json()).name).not.toMatch(/[<>=()]/);
+
+    const a = new Client(`http://localhost:${PORT}`);
+    const b = new Client(`http://localhost:${PORT}`);
+    const ra: Room = await a.create(ROOM_NAME, { name: 'Eve', profileId: 'test-eve-0123456789ab' });
+    // the same profile from a second tab cannot take a second seat (and a second share of the loot)
+    await expect(b.joinById(ra.roomId, { name: 'Eve again', profileId: 'test-eve-0123456789ab' })).rejects.toThrow(/already/i);
+    await expect(b.joinById(ra.roomId, { name: 'Mallory', profileId: 'abc' })).rejects.toThrow(/profile/i);
+    // a refused join used to crash the whole server
+    expect((await fetch(`http://localhost:${PORT}/api/health`)).status).toBe(200);
+    expect(ra.connection.isOpen).toBe(true);
+    await ra.leave();
   });
 });

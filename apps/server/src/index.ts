@@ -4,7 +4,7 @@ import express from 'express';
 import { existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { ROOM_NAME } from '@dungeonbreak/shared';
+import { ROOM_NAME, cleanName, isProfileId } from '@dungeonbreak/shared';
 import { DungeonRoom } from './rooms/DungeonRoom.ts';
 import { Store } from './db.ts';
 import { config } from './config.ts';
@@ -26,30 +26,29 @@ const server = defineServer({
   greet: false,
   express: (app) => {
     app.use(express.json({ limit: '16kb' }));
-    const pid = (v: unknown) => String(v ?? '').slice(0, 64);
     app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
+    // the profile id in the path is the profile's secret: reject anything that is not one
+    app.use('/api/profile/:id', (req, res, next) => { if (isProfileId(req.params.id)) next(); else res.status(400).json({ error: 'invalid profile id' }); });
     app.get('/api/info', (_req, res) => {
       const publicPort = Number(process.env.PUBLIC_PORT ?? (config.serveClient ? config.port : 3000));
       res.json({ lan: lanUrls(publicPort), tickRate: config.tickRate });
     });
     app.get('/api/profile/:id', (req, res) => {
-      const p = store.profile(pid(req.params.id));
+      const p = store.profile(req.params.id);
       if (!p) { res.status(404).json({ error: 'not found' }); return; }
       res.json(p);
     });
     app.post('/api/profile/:id', (req, res) => {
-      const id = pid(req.params.id);
-      if (!id) { res.status(400).end(); return; }
-      store.ensureProfile(id, String(req.body?.name ?? 'Adventurer').slice(0, 16));
-      res.json(store.profile(id));
+      store.ensureProfile(req.params.id, cleanName(req.body?.name));
+      res.json(store.profile(req.params.id));
     });
     app.post('/api/profile/:id/equip', (req, res) => {
-      const ok = store.equip(pid(req.params.id), String(req.body?.itemId ?? ''));
-      res.status(ok ? 200 : 400).json(store.profile(pid(req.params.id)));
+      const ok = store.equip(req.params.id, String(req.body?.itemId ?? ''));
+      res.status(ok ? 200 : 400).json(store.profile(req.params.id));
     });
     app.post('/api/profile/:id/salvage', (req, res) => {
-      const ok = store.salvage(pid(req.params.id), String(req.body?.itemId ?? ''));
-      res.status(ok ? 200 : 400).json(store.profile(pid(req.params.id)));
+      const ok = store.salvage(req.params.id, String(req.body?.itemId ?? ''));
+      res.status(ok ? 200 : 400).json(store.profile(req.params.id));
     });
     if (config.serveClient && existsSync(config.clientDist)) {
       app.use(express.static(config.clientDist, { maxAge: '1h', index: 'index.html' }));

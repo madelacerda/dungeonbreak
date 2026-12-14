@@ -2,6 +2,15 @@ import type { Item } from './data/items.ts';
 
 export const ROOM_NAME = 'dungeon';
 
+/**
+ * A profile id is a random secret the browser keeps in localStorage (there are no accounts):
+ * whoever holds it owns the profile. It is never put in the shared room state.
+ */
+export const isProfileId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(v);
+
+/** Display names: letters, digits, spaces and _ - . only, at most 16 characters. */
+export const cleanName = (n: unknown) => String(n ?? '').replace(/[^\p{L}\p{N} _\-.]/gu, '').trim().slice(0, 16) || 'Adventurer';
+
 export interface JoinOptions {
   name: string;
   profileId: string;

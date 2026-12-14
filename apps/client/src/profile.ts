@@ -1,12 +1,15 @@
-import type { ProfileDTO } from '@dungeonbreak/shared';
+import { isProfileId, type ProfileDTO } from '@dungeonbreak/shared';
 
 const ID_KEY = 'dungeonbreak.profileId';
 const NAME_KEY = 'dungeonbreak.name';
 
+/** The profile's secret id: 128 random bits. crypto.getRandomValues also works over plain http on the LAN,
+ * where crypto.randomUUID does not exist (it needs https or localhost). */
 export function profileId(): string {
   let id = localStorage.getItem(ID_KEY);
-  if (!id) {
-    id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  if (!isProfileId(id)) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    id = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     localStorage.setItem(ID_KEY, id);
   }
   return id;
