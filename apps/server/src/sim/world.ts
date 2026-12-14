@@ -202,10 +202,13 @@ export class World {
 
   private tickPlayer(p: PlayerUnit, dt: number) {
     const s = p.s;
-    // movement from queued inputs (one input = 1/INPUT_RATE seconds of movement)
+    // movement from queued inputs (one input = 1/INPUT_RATE seconds of movement). A client may catch up
+    // after a network stall (several per tick), but never move more than real time allows on average.
+    p.moveCredit = Math.min(INPUT_RATE * 0.5, p.moveCredit + dt * INPUT_RATE);
     let budget = p.inputs.length > 6 ? 3 : 2;
     let moved = false;
-    while (p.inputs.length && budget-- > 0) {
+    while (p.inputs.length && budget-- > 0 && p.moveCredit >= 1) {
+      p.moveCredit -= 1;
       const inp = p.inputs.shift()!;
       s.ackSeq = inp.seq;
       if (!s.alive) continue;

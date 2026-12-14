@@ -75,6 +75,20 @@ describe('combat rules', () => {
     expect(p.s.x - x0).toBeLessThanOrEqual(6.5 / 20 + 1e-6);
   });
 
+  it('flooding inputs faster than 20 per second does not move a hero faster', () => {
+    const { w } = setup();
+    const p = w.players.get('p0')!;
+    p.s.x = 66; p.s.z = 12; // open corridor heading south (+z)
+    const z0 = p.s.z;
+    let seq = 1;
+    for (let t = 0; t < 60; t++) { // three seconds, three inputs per tick
+      for (let k = 0; k < 3; k++) w.queueInput('p0', { seq: seq++, dx: 0, dz: 1, rot: 0 });
+      w.tick(0.05);
+    }
+    // three seconds of running plus the half second a client may catch up after a network stall
+    expect(p.s.z - z0).toBeLessThanOrEqual(6.5 * 3.5 + 1e-6);
+  });
+
   it('frontal abilities turn the caster toward its target; a forward blink does not', () => {
     const { w } = setup();
     const e = nearbyEnemy(w);

@@ -33,6 +33,8 @@ export interface PlayerUnit extends BaseUnit {
   stats: HeroStats;
   profileId: string;
   inputs: InputMsg[];
+  /** movement steps this client may still use: earns INPUT_RATE per second, banks up to half a second */
+  moveCredit: number;
   lastHurt: number;
   bot?: BotMemory;
 }
@@ -76,7 +78,7 @@ export type Unit = PlayerUnit | EnemyUnit;
 export function newPlayer(s: PlayerState, heroId: string, stats: HeroStats, profileId: string): PlayerUnit {
   return {
     team: 'party', id: s.id, s, hero: HEROES[heroId], stats, profileId, radius: PLAYER_RADIUS,
-    inputs: [], lastHurt: -99, absorbs: new Map(), auraTicks: new Map(),
+    inputs: [], moveCredit: 0, lastHurt: -99, absorbs: new Map(), auraTicks: new Map(),
   };
 }
 
