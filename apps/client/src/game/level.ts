@@ -1,4 +1,4 @@
-import { Matrix, Quaternion, Vector3, type Mesh, type TransformNode } from '@babylonjs/core';
+import { Color3, Matrix, MeshBuilder, Quaternion, StandardMaterial, Vector3, type Mesh, type TransformNode } from '@babylonjs/core';
 import { FLOOR, PILLAR, TILE, cellAt, makeRng, tileToWorld, type DungeonDef } from '@dungeonbreak/shared';
 import type { Assets } from './assets.ts';
 
@@ -39,28 +39,30 @@ export function buildLevel(assets: Assets, d: DungeonDef, shadows: boolean): Lev
       const r = rng.next();
       add(r < 0.06 ? 'floor_tile_large_rocks' : r < 0.08 && !inRoom(cx, cy) ? 'floor_tile_grate' : 'floor_tile_large', mat(x, 0, z, Math.floor(rng.next() * 4) * (Math.PI / 2)));
 
-      // walls on every edge that faces solid rock; the camera-facing (south) edge is a low ledge
+      // full-height walls on every edge that faces solid rock (the camera orbits, so any side can face it)
+      // the wall piece is 1 m thick and centred on its line: push it into the rock so its face sits
+      // exactly on the tile edge, where collision stops the heroes (otherwise they stand inside it)
+      const out = half + 0.5;
       const edges: [number, number, number, number, number][] = [
-        [0, -1, x, z + half, 0], [0, 1, x, z - half, Math.PI], [1, 0, x + half, z, Math.PI / 2], [-1, 0, x - half, z, -Math.PI / 2],
+        [0, -1, x, z + out, 0], [0, 1, x, z - out, Math.PI], [1, 0, x + out, z, Math.PI / 2], [-1, 0, x - out, z, -Math.PI / 2],
       ];
       for (const [dx, dy, wx, wz, rot] of edges) {
         const n = cellAt(m, cx + dx, cy + dy);
         if (n === FLOOR || n === PILLAR) continue;
-        const south = dy === 1;
         const wr = rng.next();
-        const piece = wr < 0.12 ? 'wall_cracked' : wr < 0.16 && !south ? 'wall_broken' : 'wall';
-        add(piece, mat(wx, 0, wz, rot, 1, south ? 0.16 : 1, 1));
+        const piece = wr < 0.12 ? 'wall_cracked' : wr < 0.16 ? 'wall_broken' : 'wall';
+        add(piece, mat(wx, 0, wz, rot));
         if (dy === -1 && inRoom(cx, cy)) {
           // north wall decoration: torches on a rhythm, banners sometimes
           if ((cx + cy) % 3 === 0) {
-            add('torch_mounted', mat(x, 2.4, z + half - 0.5, Math.PI));
-            torches.push(new Vector3(x, 2.9, z + half - 1.2));
+            add('torch_mounted', mat(x, 2.4, z + half, Math.PI));
+            torches.push(new Vector3(x, 2.9, z + half - 0.7));
           } else if (rng.next() < 0.22) {
-            add(rng.next() < 0.5 ? 'banner_patternA_red' : 'banner_shield_red', mat(x, 0, z + half - 0.55, Math.PI));
+            add(rng.next() < 0.5 ? 'banner_patternA_red' : 'banner_shield_red', mat(x, 0, z + half - 0.05, Math.PI));
           }
         } else if (dx !== 0 && inRoom(cx, cy) && (cy % 4 === 0)) {
-          add('torch_mounted', mat(x + dx * (half - 0.5), 2.4, z, -dx * Math.PI / 2));
-          torches.push(new Vector3(x + dx * (half - 1.2), 2.9, z));
+          add('torch_mounted', mat(x + dx * half, 2.4, z, -dx * Math.PI / 2));
+          torches.push(new Vector3(x + dx * (half - 0.7), 2.9, z));
         }
       }
 
@@ -86,8 +88,37 @@ export function buildLevel(assets: Assets, d: DungeonDef, shadows: boolean): Lev
 
   const meshes: Mesh[] = [];
   for (const [piece, list] of Object.entries(place)) meshes.push(...assets.thin(piece, list, { shadows: shadows && piece.startsWith('floor') }));
+  meshes.push(rockCaps(meshes[0], d));
   const chest = assets.prop('chest_gold');
   chest.position.set(cw.x, 0, cw.z);
   chest.rotation.y = -Math.PI / 2;
   return { torches, chest, meshes };
+}
+
+/**
+ * Dark stone caps on the rock next to the walkable area, at wall height. The orbiting camera can
+ * look over the walls, and without these the rock would show as empty black.
+ */
+function rockCaps(any: Mesh, d: DungeonDef): Mesh {
+  const m = d.map;
+  const scene = any.getScene();
+  const cap = MeshBuilder.CreateBox('rock-cap', { width: TILE, depth: TILE, height: 0.3 }, scene);
+  const mtl = new StandardMaterial('rock-cap', scene);
+  mtl.diffuseColor = new Color3(0.2, 0.18, 0.19);
+  mtl.specularColor = Color3.Black();
+  cap.material = mtl;
+  cap.isPickable = false;
+  const open = (cx: number, cy: number) => { const c = cellAt(m, cx, cy); return c === FLOOR || c === PILLAR; };
+  const list: Matrix[] = [];
+  for (let cy = 0; cy < m.rows; cy++) for (let cx = 0; cx < m.cols; cx++) {
+    if (open(cx, cy)) continue;
+    let near = false;
+    for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2 && !near; dx++) near = open(cx + dx, cy + dy);
+    if (!near) continue;
+    const { x, z } = tileToWorld(m, cx, cy);
+    list.push(mat(x, 4.0, z));
+  }
+  cap.thinInstanceAdd(list);
+  cap.freezeWorldMatrix();
+  return cap;
 }

@@ -52,7 +52,7 @@ h1, h2, h3 { font-family: var(--font-title); color: var(--gold); margin: 0; lett
 
 /* ---------------------------------------------------------------- main menu */
 .menu { width: min(460px, 94vw); padding: 34px 38px; text-align: center; }
-.logo { font-family: var(--font-title); font-size: 46px; font-weight: 900; letter-spacing: 0.08em; line-height: 1;
+.logo { font-family: var(--font-title); font-size: 36px; white-space: nowrap; font-weight: 900; letter-spacing: 0.08em; line-height: 1;
   background: linear-gradient(#fff2c9, #d9b86a 55%, #7a5a22); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 3px 0 #000) drop-shadow(0 0 22px rgba(255, 140, 40, 0.35)); }
 .tagline { font-family: var(--font-title); color: var(--ink-dim); margin: 8px 0 26px; letter-spacing: 0.2em; font-size: 12px; text-transform: uppercase; }

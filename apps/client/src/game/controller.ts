@@ -45,16 +45,24 @@ export class Controller {
 
   private held(action: string) { return this.keys.has(settings.binds[action]); }
 
-  /** Camera looks north (+z), so screen-up is +z and screen-right is +x. */
+  /** Ground direction the camera looks along; W moves that way. */
+  forward: () => [number, number] = () => [0, 1];
+  /** Both mouse buttons held: run forward. */
+  autoRun: () => boolean = () => false;
+
+  /** World movement direction from the keys, relative to where the camera looks. */
   moveDir(): [number, number] {
     if (!this.enabled) return [0, 0];
-    let dx = 0, dz = 0;
-    if (this.held('up') || this.keys.has('ArrowUp')) dz += 1;
-    if (this.held('down') || this.keys.has('ArrowDown')) dz -= 1;
-    if (this.held('left') || this.keys.has('ArrowLeft')) dx -= 1;
-    if (this.held('right') || this.keys.has('ArrowRight')) dx += 1;
-    const m = Math.hypot(dx, dz);
-    return m ? [dx / m, dz / m] : [0, 0];
+    let side = 0, fwd = 0;
+    if (this.held('up') || this.keys.has('ArrowUp') || this.autoRun()) fwd += 1;
+    if (this.held('down') || this.keys.has('ArrowDown')) fwd -= 1;
+    if (this.held('left') || this.keys.has('ArrowLeft')) side -= 1;
+    if (this.held('right') || this.keys.has('ArrowRight')) side += 1;
+    const m = Math.hypot(side, fwd);
+    if (!m) return [0, 0];
+    const [fx, fz] = this.forward();
+    const dx = fx * fwd + fz * side, dz = fz * fwd - fx * side; // right = forward turned 90° clockwise
+    return [dx / m, dz / m];
   }
 
   private speedMult(me: PlayerState) {

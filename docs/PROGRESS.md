@@ -32,7 +32,7 @@ Last updated: 2026-12-14 · branch `feat/dungeonbreak-mvp`
 
 Roadmap (stages and gates): https://claude.ai/artifact/SDzmjvkmeVTxrThr4cisBM
 
-0. Stage 1, movement feel: built (smooth local movement, smoothed run animation, face-where-you-walk with rate-limited turning, cast prediction, hit recoil). Needs the user's playtest to pass the stage gate. Open: WoW-style rotating camera.
+0. Stage 1, movement feel: built (smooth local movement, smoothed run animation, face-where-you-walk with rate-limited turning, cast prediction, hit recoil). Playtested 2026-12-14 ("mejoraron bastante"). WoW-style orbiting camera built (drag to turn, right button steers, walls pull it in or lift it); needs a playtest.
 1. Playtest with real coworkers on the LAN; measure FPS on a Windows office laptop at Low/Medium.
 2. Playtest solo at +3…+8 to tune difficulty now that companions play well.
 3. A full human clear including both bosses, chest and loot screen (so far verified via the headless sim and the integration test, not end-to-end in the browser).

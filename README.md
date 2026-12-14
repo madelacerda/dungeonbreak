@@ -56,9 +56,11 @@ Use `CLIENT_PORT=3100 pnpm dev` if 3000 is busy.
 
 | Input | Action |
 |---|---|
-| W A S D / arrows | Move |
-| Mouse | Aim (your hero faces the cursor; ground spells land at the cursor) |
-| Left click | Target enemy / ally |
+| W A S D / arrows | Move relative to the camera; your hero faces where it walks and turns toward what it attacks |
+| Drag with left mouse | Turn the camera around your hero |
+| Drag with right mouse | Turn the camera and steer: your hero faces where the camera looks (strafe with A/D) |
+| Both mouse buttons | Run forward |
+| Left click | Target enemy / ally (ground spells land at the cursor) |
 | Tab | Cycle nearest enemies |
 | F1–F4 | Target party member (or hover a party frame: heals go to the hovered ally) |
 | 1 – 5 | Abilities |

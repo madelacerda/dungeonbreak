@@ -10,6 +10,7 @@ import { audio } from '../audio.ts';
 import { net } from '../net.ts';
 import { settings, type Quality } from '../settings.ts';
 import { Assets } from './assets.ts';
+import { CameraRig } from './camera.ts';
 import { Controller } from './controller.ts';
 import { EntityView } from './entities.ts';
 import { Fx } from './fx.ts';
@@ -32,6 +33,7 @@ export class Game {
   engine: Engine;
   scene: Scene;
   camera: ArcRotateCamera;
+  rig: CameraRig;
   assets: Assets;
   fx!: Fx;
   level!: LevelInfo;
@@ -84,16 +86,12 @@ export class Game {
     ip.vignetteWeight = 2.2;
     ip.vignetteColor = new Color4(0, 0, 0, 0);
 
-    this.camera = new ArcRotateCamera('cam', -Math.PI / 2, 0.88, 19, Vector3.Zero(), this.scene);
-    this.camera.lowerRadiusLimit = 13;
-    this.camera.upperRadiusLimit = 36;
-    this.camera.wheelDeltaPercentage = 0.01;
-    this.camera.minZ = 0.5;
+    this.camera = new ArcRotateCamera('cam', -Math.PI / 2, 1.05, 13, Vector3.Zero(), this.scene);
+    this.camera.minZ = 0.3;
     this.camera.maxZ = 160;
-    this.camera.fov = 0.75;
-    this.camera.inputs.removeByType('ArcRotateCameraPointersInput');
-    this.camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
-    this.camera.attachControl(canvas, true);
+    this.camera.fov = 0.8;
+    this.camera.inputs.clear(); // CameraRig drives it
+    this.rig = new CameraRig(canvas, this.camera, this.dungeon.map);
 
     const hemi = new HemisphericLight('hemi', new Vector3(0.2, 1, -0.3), this.scene);
     hemi.intensity = 0.55;
@@ -105,6 +103,8 @@ export class Game {
 
     this.assets = new Assets(this.scene);
     this.controller = new Controller(this.dungeon.map, (t, m) => net.send(t, m));
+    this.controller.forward = () => this.rig.forward();
+    this.controller.autoRun = () => this.rig.bothButtons;
 
     canvas.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); this.mouse.x = e.clientX - r.left; this.mouse.y = e.clientY - r.top; this.mouse.inside = true; });
     canvas.addEventListener('pointerleave', () => { this.mouse.inside = false; });
@@ -275,10 +275,9 @@ export class Game {
       this.camTarget.x += (tx - this.camTarget.x) * Math.min(1, dt * 8);
       this.camTarget.z += (tz - this.camTarget.z) * Math.min(1, dt * 8);
       this.camTarget.y = 1;
+      this.camTarget.y = 1.6; // shoulder height: the camera looks past the hero, not down at its feet
       this.camera.target.copyFrom(this.camTarget);
-      this.camera.alpha = -Math.PI / 2;
-      if (this.camera.beta > 1.05 || this.camera.beta < 0.8) this.camera.beta = 0.92;
-      if (this.camera.radius < 14) this.camera.radius = 19;
+      this.rig.update(dt, this.camTarget.x, this.camTarget.y, this.camTarget.z);
       audio.listener.x = tx; audio.listener.z = tz;
       if (this.shadows) this.sun.position.set(tx + 30, 60, tz - 10);
     }
@@ -294,6 +293,7 @@ export class Game {
       if (t) return angleTo(this.controller.x, this.controller.z, t.x, t.z);
     }
     if (this.faceAt && performance.now() < this.faceUntil) return angleTo(this.controller.x, this.controller.z, this.faceAt.x, this.faceAt.z);
+    if (this.rig.steering) return this.rig.heading(); // right button held: face where the camera looks
     const [dx, dz] = this.controller.moveDir();
     if (dx || dz) return Math.atan2(dx, dz);
     const e = me.targetId ? net.state.enemies.get(me.targetId) : undefined;

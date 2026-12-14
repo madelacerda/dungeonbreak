@@ -198,11 +198,9 @@ game.controller.onAction = (action, e) => {
   if (id) { game.cast(id); hud?.pressSlot(action); }
 };
 
-canvas.addEventListener('pointerdown', (e) => {
-  audio.unlock();
-  canvas.focus();
-  if (e.button === 0 && net.room?.state.phase === 'running') game.clickTarget();
-});
+canvas.addEventListener('pointerdown', () => { audio.unlock(); canvas.focus(); });
+// a left click (not a camera drag) targets what is under the cursor
+canvas.addEventListener('pointerup', (e) => { if (e.button === 0 && !game.rig.dragged && net.room?.state.phase === 'running') game.clickTarget(); });
 game.scene.onBeforeRenderObservable.add(() => hud?.update(game.engine.getDeltaTime() / 1000));
 window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
 document.addEventListener('mouseover', (e) => { if ((e.target as HTMLElement)?.closest?.('.btn,.card,.tab')) audio.play('ui_hover', { volume: 0.15, throttle: 60 }); });
