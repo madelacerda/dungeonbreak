@@ -20,6 +20,6 @@ export default defineConfig({
     url: `http://localhost:${CLIENT_PORT}`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { CLIENT_PORT, SERVER_PORT, DB_FILE: ':memory:' },
+    env: { CLIENT_PORT, SERVER_PORT, DB_FILE: ':memory:', DEV_BYPASS_LOCK: '1' },
   },
 });

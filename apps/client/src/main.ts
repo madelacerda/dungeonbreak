@@ -132,7 +132,7 @@ function onJoined() {
 function onPhase(s: GameState) {
   const phase = s.phase;
   if (phase === 'lobby') {
-    const key = JSON.stringify({ c: s.code, l: s.level, f: s.fillBots, h: s.hostId, p: [...s.players.values()].map((p) => [p.id, p.hero, p.ready, p.name, p.isBot, p.ilvl]) });
+    const key = JSON.stringify({ c: s.code, l: s.level, m: s.maxLevel, f: s.fillBots, h: s.hostId, p: [...s.players.values()].map((p) => [p.id, p.hero, p.ready, p.name, p.isBot, p.ilvl]) });
     if (key !== lobbyKey || lastPhase !== 'lobby') {
       lobbyKey = key;
       show(lobbyScreen(s, profile, { leave: () => leaveRoom(), armory: () => setOverlay('armory') }));

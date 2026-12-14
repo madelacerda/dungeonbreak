@@ -87,6 +87,8 @@ export const GameState = schema({
   code: t.string().default(''),
   dungeon: t.string().default('hollow_keep'),
   level: t.uint8().default(0),
+  /** Highest level this party may pick: one above the best timed level of anyone in it. */
+  maxLevel: t.uint8().default(0),
   hostId: t.string().default(''),
   fillBots: t.boolean().default(false),
   solo: t.boolean().default(false),

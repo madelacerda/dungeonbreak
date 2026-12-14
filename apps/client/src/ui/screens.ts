@@ -78,6 +78,8 @@ export function menuScreen(name: string, loading: number | null, a: MenuActions,
 
 // ------------------------------------------------------------------ lobby
 
+const lockedHint = (max: number) => `${levelLabel(max + 1)} unlocks when you finish ${levelLabel(max)} within the timer.`;
+
 export function lobbyScreen(st: GameState, profile: ProfileDTO | null, a: { leave(): void; armory(): void }) {
   const me = st.players.get(net.sessionId);
   const isHost = st.hostId === net.sessionId;
@@ -106,13 +108,14 @@ export function lobbyScreen(st: GameState, profile: ProfileDTO | null, a: { leav
   const mods = MODIFIERS.filter((m) => st.level >= m.fromLevel);
   const levelBox = h('div.box', null, h('h3', null, 'Difficulty'),
     h('div.level-picker', null,
-      isHost ? h('button.btn.small', { onclick: () => { click(); net.send('level', { level: st.level - 1 }); } }, '−') : null,
+      isHost ? h('button.btn.small', { disabled: st.level <= 0, onclick: () => { click(); net.send('level', { level: st.level - 1 }); } }, '−') : null,
       h('div.lvl', null, levelLabel(st.level)),
-      isHost ? h('button.btn.small', { disabled: st.level >= MAX_LEVEL, onclick: () => { click(); net.send('level', { level: st.level + 1 }); } }, '+') : null),
+      isHost ? h('button.btn.small', { disabled: st.level >= st.maxLevel, title: st.level >= st.maxLevel && st.maxLevel < MAX_LEVEL ? lockedHint(st.maxLevel) : '', onclick: () => { click(); net.send('level', { level: st.level + 1 }); } }, '+') : null),
     h('div.muted', { style: 'font-size:12px;margin-top:6px' }, st.level > 0 ? `Enemies +${Math.round((1.1 ** st.level - 1) * 100)}% health, +${Math.round((1.08 ** st.level - 1) * 100)}% damage.` : 'The base dungeon. Learn the fights.'),
-    h('div.muted', { style: 'font-size:12px' }, `Timer ${fmtTime(d.timeLimit)} · each death costs 5s. Unlock higher levels by completing in time.`),
+    h('div.muted', { style: 'font-size:12px' }, `Timer ${fmtTime(d.timeLimit)} · each death costs 5s.`),
+    st.maxLevel < MAX_LEVEL ? h('div.lock-hint', null, `🔒 ${lockedHint(st.maxLevel)}`) : null,
     mods.length ? h('div.mods', null, ...mods.map((m) => { const el = h('div.mod', null, icon(m.icon), m.name); tooltip(el, () => `<h4>${m.name}</h4>${esc(m.desc)}`); return el; })) : null,
-    profile ? h('div.muted', { style: 'font-size:12px;margin-top:6px' }, `Your best: ${profile.highest > 0 ? levelLabel(profile.highest) : 'none yet'}`) : null);
+    profile ? h('div.muted', { style: 'font-size:12px;margin-top:6px' }, `Your best: ${profile.highest >= 0 ? levelLabel(profile.highest) : 'none yet'}`) : null);
   const allReady = slots.filter((p) => !p.isBot).every((p) => p.ready);
   const fill = h('label.check', null, h('input', { type: 'checkbox', checked: st.fillBots || st.solo, disabled: !isHost || st.solo, onchange: (e: Event) => net.send('fillBots', { on: (e.target as HTMLInputElement).checked }) }), 'Fill empty roles with bots');
   return h('div.screen', null, h('div.lobby.panel', null,

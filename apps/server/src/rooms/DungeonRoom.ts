@@ -77,6 +77,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
     const hero = wanted ?? HERO_ORDER.find((h) => !taken.has(h)) ?? 'emberweaver';
     this.world.addPlayer(client.sessionId, name, hero, DungeonRoom.store.heroStats(profileId, hero), profileId);
     if (!this.state.hostId) this.state.hostId = client.sessionId;
+    this.refreshLevelCap();
     this.broadcast('announce', { text: `${name} joined the party.`, kind: 'info' });
   }
 
@@ -106,6 +107,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
       p.s.name = `${name} (bot)`;
     }
     this.profiles.delete(id);
+    if (this.state.phase === 'lobby') this.refreshLevelCap();
     if (this.state.hostId === id) {
       const next = [...this.world.players.values()].find((o) => !o.bot);
       this.state.hostId = next?.id ?? '';
@@ -124,6 +126,11 @@ export class DungeonRoom extends Room<{ state: GameState }> {
     const p = this.world.players.get(id);
     if (!p || !HEROES[hero]) return;
     this.world.setHero(p, hero, DungeonRoom.store.heroStats(this.profiles.get(id) ?? '', hero));
+  }
+
+  private refreshLevelCap() {
+    this.state.maxLevel = this.maxAllowedLevel();
+    this.state.level = Math.min(this.state.level, this.state.maxLevel);
   }
 
   maxAllowedLevel() {
@@ -178,6 +185,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
     this.state.enemies.clear();
     this.world.zones.clear();
     this.state.zones.clear();
+    this.refreshLevelCap(); // a timed run may have unlocked the next level
     if (!this.state.solo) this.unlock();
   }
 

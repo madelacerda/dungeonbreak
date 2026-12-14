@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 
 const procs = [
   ['server', ['--filter', '@dungeonbreak/server', 'dev'], '\x1b[33m'],
-  ['client', ['--filter', '@dungeonbreak/client', 'dev'], '\x1b[36m'],
+  // the e2e run sets DEV_BYPASS_LOCK so it can start while someone is playing on the normal dev server
+  ['client', ['--filter', '@dungeonbreak/client', 'dev', ...(process.env.DEV_BYPASS_LOCK ? ['--bypass-lock'] : [])], '\x1b[36m'],
 ].map(([name, args, color]) => {
   // PORT (if set by a launcher) belongs to the client; the game server uses SERVER_PORT.
   const serverPort = process.env.SERVER_PORT ?? '2567';
