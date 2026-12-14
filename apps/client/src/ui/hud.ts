@@ -10,6 +10,13 @@ import { clear, esc, fmtNum, fmtTime, h, icon, tooltip } from './dom.ts';
 const SLOT_ORDER = ['1', '2', '3', '4', '5', 'Q', 'E', 'Space'];
 
 interface Floater { el: HTMLElement; id: string; x: number; z: number; t0: number; dx: number }
+interface Bubble { el: HTMLElement; id: string; until: number }
+
+const STANCES = [
+  { id: 'follow', label: 'Follow me', tip: 'Companions stay with you and fight what you fight.' },
+  { id: 'lead', label: 'Lead', tip: 'The tank companion walks the route and pulls the next pack, waiting for you.' },
+  { id: 'wait', label: 'Wait', tip: 'Companions hold position out of combat (they still defend themselves).' },
+] as const;
 
 const pct = (a: number, b: number) => `${b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0}%`;
 
@@ -44,6 +51,9 @@ export class Hud implements HudHooks {
   private slots: { el: HTMLElement; id: string; cd: HTMLElement; txt: HTMLElement; wasCd: boolean }[] = [];
   private plates = new Map<string, { el: HTMLElement; fill: HTMLElement; cast: HTMLElement; castFill: HTMLElement; nm: HTMLElement }>();
   private floaters: Floater[] = [];
+  private bubbles: Bubble[] = [];
+  private orders = h('div.orders.panel');
+  private ordersKey = '';
   private pf = { hp: bar(), res: bar('res'), name: h('span'), sub: h('span.muted') };
   private tf = { hp: bar(), cast: bar('cast'), name: h('span'), sub: h('span.muted') };
   private bf = { hp: bar('boss'), cast: bar('cast'), name: h('div.name') };
@@ -62,7 +72,7 @@ export class Hud implements HudHooks {
       mk('plates', 'div.nameplates'), mk('floaters', 'div.floaters'),
       mk('run', 'div.run-info.panel', h('div.timer'), h('div.sub')),
       mk('boss', 'div.boss-frame', this.bf.name, this.bf.hp.el, this.bf.cast.el),
-      mk('party', 'div.party-frames'),
+      h('div.party-frames', null, mk('party', 'div.plist'), this.orders),
       mk('meter', 'div.meter.panel'),
       mk('announce', 'div.announce'),
       mk('err', 'div.errmsg'),
@@ -98,6 +108,15 @@ export class Hud implements HudHooks {
     this.logLines.push(`<div class="${cls}">${esc(line)}</div>`);
     if (this.logLines.length > 40) this.logLines.shift();
     if (this.els.log.style.display !== 'none') { this.els.log.innerHTML = this.logLines.join(''); this.els.log.scrollTop = 1e6; }
+  }
+
+  /** Speech bubble above a companion's head. */
+  say(id: string, text: string) {
+    const old = this.bubbles.find((b) => b.id === id);
+    if (old) { old.el.remove(); this.bubbles = this.bubbles.filter((b) => b !== old); }
+    const el = h('div.bubble', null, text);
+    this.els.floaters.append(el);
+    this.bubbles.push({ el, id, until: performance.now() + 3500 });
   }
 
   hurt(amount: number) { this.hurtT = Math.min(1, this.hurtT + amount / 2000); }
@@ -189,6 +208,7 @@ export class Hud implements HudHooks {
     const now = net.serverNow();
     this.updatePlates(st, me, now);
     this.updateFloaters();
+    this.updateBubbles();
     this.hurtT = Math.max(0, this.hurtT - dt * 1.5);
     this.slow -= dt;
     if (this.slow > 0) return;
@@ -231,6 +251,8 @@ export class Hud implements HudHooks {
       f.el.classList.toggle('targeted', me.targetId === id);
       this.auraIcons(f.auras, p, now, true, true);
     });
+
+    this.updateOrders(st);
 
     // player frame
     const hero = HEROES[me.hero];
@@ -331,6 +353,43 @@ export class Hud implements HudHooks {
         `pending inputs ${g.controller.pending.length}  corrections ${g.controller.corrections}\n` +
         `pos ${myX.toFixed(1)}, ${myZ.toFixed(1)}  srv ${me.x.toFixed(1)}, ${me.z.toFixed(1)}`;
     }
+  }
+
+  private updateOrders(st: GameState) {
+    let bots = 0;
+    st.players.forEach((p) => { if (p.isBot) bots++; });
+    const key = `${bots}|${st.botStance}|${st.botFocus}|${st.phase}`;
+    if (key === this.ordersKey) return;
+    this.ordersKey = key;
+    clear(this.orders);
+    this.orders.style.display = bots && st.phase === 'running' ? '' : 'none';
+    if (!bots) return;
+    const send = (kind: string) => (e: MouseEvent) => { e.stopPropagation(); net.send('order', { kind }); };
+    const k = (a: string) => h('span.kbd', null, keyLabel(settings.binds[a]));
+    const focus = st.botFocus ? st.enemies.get(st.botFocus) : undefined;
+    this.orders.append(
+      h('div.otitle', null, 'Companions', h('span.spacer'), h('span.muted', null, focus ? `focus: ${ENEMIES[focus.kind]?.name ?? ''}` : '')),
+      h('div.orow', null, ...STANCES.map((s) => {
+        const b = h(`button.obtn${st.botStance === s.id ? '.on' : ''}`, { onmousedown: send(s.id) }, s.label);
+        tooltip(b, () => `<h4>${s.label}</h4>${s.tip}<div class="meta">${keyLabel(settings.binds.stance)} cycles</div>`);
+        return b;
+      })),
+      h('div.orow', null,
+        h('button.obtn', { onmousedown: send('focus'), title: 'Companions attack your current target' }, k('focus'), ' Attack my target'),
+        h('button.obtn', { onmousedown: send('regroup'), title: 'Companions run to you' }, k('regroup'), ' To me')));
+  }
+
+  private updateBubbles() {
+    const t = performance.now();
+    this.bubbles = this.bubbles.filter((b) => {
+      const v = this.game.views.get(b.id);
+      if (t > b.until || !v) { b.el.remove(); return false; }
+      const p = this.game.project(v.x, v.height + 0.9, v.z);
+      b.el.style.display = p.visible ? '' : 'none';
+      b.el.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 30).toFixed(1)}px) translate(-50%, -100%)`;
+      b.el.style.opacity = String(Math.min(1, (b.until - t) / 400));
+      return true;
+    });
   }
 
   private castBar(b: ReturnType<typeof bar>, e: EnemyState, now: number) {

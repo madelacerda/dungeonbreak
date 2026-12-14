@@ -16,6 +16,7 @@ import { Fx } from './fx.ts';
 import { buildLevel, type LevelInfo } from './level.ts';
 
 export interface HudHooks {
+  say(id: string, text: string): void;
   floatText(id: string, text: string, cls: string): void;
   combatLog(line: string, cls?: string): void;
   hurt(amount: number): void;
@@ -466,6 +467,7 @@ export class Game {
         case 'res': if (tgt) this.fx.rise(tgt.x, tgt.z, this.fx.color('gold'), 1.4); audio.play('heal_big', { x: tgt?.x, z: tgt?.z }); break;
         case 'cleanse': if (tgt) this.fx.rise(tgt.x, tgt.z, this.fx.color('holy'), 0.8); break;
         case 'taunt': if (tgt) this.fx.burst(tgt.x, 2.6, tgt.z, this.fx.color('telegraph'), 0.8, 20); break;
+        case 'say': if (e.s && e.a) { this.hud?.say(e.s, e.a); this.hud?.combatLog(`${name(e.s)}: “${e.a}”`, 'say'); } break;
       }
     }
   }

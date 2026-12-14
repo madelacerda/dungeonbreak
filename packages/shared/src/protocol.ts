@@ -13,7 +13,7 @@ export interface JoinOptions {
 export interface InputMsg { seq: number; dx: number; dz: number; rot: number }
 export interface CastMsg { id: string; target?: string; x?: number; z?: number }
 
-export type CombatEventKind = 'dmg' | 'heal' | 'absorb' | 'dodge' | 'interrupt' | 'death' | 'cast' | 'fx' | 'res' | 'cleanse' | 'taunt';
+export type CombatEventKind = 'dmg' | 'heal' | 'absorb' | 'dodge' | 'interrupt' | 'death' | 'cast' | 'fx' | 'res' | 'cleanse' | 'taunt' | 'say';
 
 export interface CombatEvent {
   k: CombatEventKind;
@@ -28,6 +28,10 @@ export interface CombatEvent {
   x?: number;
   z?: number;
 }
+
+/** Orders a human can give the companion bots. */
+export const BOT_ORDERS = ['focus', 'regroup', 'follow', 'wait', 'lead'] as const;
+export type BotOrder = (typeof BOT_ORDERS)[number];
 
 export interface Announce { text: string; kind: 'boss' | 'info' | 'warn' | 'success' }
 

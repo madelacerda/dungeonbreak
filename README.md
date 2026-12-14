@@ -68,6 +68,9 @@ Use `CLIENT_PORT=3100 pnpm dev` if 3000 is busy.
 | F | Interact (chest) / revive a dead ally out of combat |
 | R | Release spirit (return to checkpoint) when dead |
 | Esc | Clear target / menu & settings (key rebinding, volume, quality) |
+| Z | Companions: attack my target |
+| X | Companions: come to me |
+| C | Companions: cycle Follow me → Lead → Wait |
 | L / F8 / wheel | Combat log / debug overlay (FPS, ping, prediction) / zoom |
 
 ### Heroes
@@ -78,6 +81,15 @@ Use `CLIENT_PORT=3100 pnpm dev` if 3000 is busy.
 | **Dawnkeeper** | Healer (Mana) | Mend, Greater Mend, Radiant Circle, Divine Barrier, Smite, Purify (dispel), Dawn's Return (battle res) |
 | **Emberweaver** | Ranged DPS (Mana) | Firebolt, Flame Burst, Meteor, Burning Ground, Counterspell, Blink |
 | **Shadowblade** | Melee DPS (Energy) | Quick Strike, Blade Flurry, Poisoned Blade, Shadowstep, Kick, Evasion |
+
+### Playing solo
+
+**Solo practice** fills the other three roles with companion bots (a tank and a healer if you are not one, then the damage heroes you are not playing). They:
+- follow you and attack what you attack; the tank taunts anything hitting you, the healer keeps you up first and battle-resurrects you;
+- interrupt casts, dodge telegraphs and step out of fire (the tank drags enemies out of it);
+- talk in speech bubbles (“Interrupted Ash Bolt!”, “I've got it!”, “Low on mana!”);
+- wear gear matching your average item level, so they keep up as you push higher levels;
+- take orders from the **Companions** panel under the party frames, or with Z / X / C. **Lead** makes the tank walk the route and pull the next pack, waiting for you — handy when you play the healer.
 
 Tips: watch enemy cast bars — orange bars can be interrupted. Red circles and cones on the floor are about to hurt. Each death costs 5 seconds.
 

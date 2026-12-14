@@ -15,15 +15,22 @@ Last updated: 2026-12-14 · branch `feat/dungeonbreak-mvp`
 
 ## Verified on 2026-12-14
 
-- `pnpm test`: 5 files, 13 tests pass (unit, headless run, Colyseus integration, persistence).
+- `pnpm test`: 6 files, 18 tests pass (unit, headless run, Colyseus integration, persistence).
 - `pnpm test:e2e`: 4 contexts pass in ~13 s.
 - `pnpm typecheck`: clean.
 - Browser: menu, lobby, solo run with bots, combat, reconnect after refresh; 60 FPS on M5 at medium quality.
 - `pnpm host` on a single port and `docker build` + run both answer `/api/health` and serve the client.
 
+## 2026-12-14 — solo play with companions
+
+- Companion AI rewritten around safe positioning (never choose a spot covered by fire or a telegraph; the tank drags enemies out of fire), assisting the human's target, the tank peeling enemies off humans and the healer favouring humans.
+- Orders: focus my target (Z), come to me (X), follow / lead / wait (C) and a Companions panel in the HUD; speech bubbles for interrupts, taunts, battle res, dispels, low mana, danger.
+- Companions wear gear at the humans' average item level; bot DPS picks heroes the humans are not playing.
+- Headless sim, 4 seeds: Normal went from 23–33 deaths / 12–13 min to 0 deaths / ~7.5 min; +3 from 2 of 4 failures to 4/4 clears; +6 with level-appropriate gear 4/4 clears, no deaths. `tests/unit/bots.test.ts` covers fire avoidance, follow/wait, lead and focus.
+
 ## Next steps
 
 1. Playtest with real coworkers on the LAN; measure FPS on a Windows office laptop at Low/Medium.
-2. Bot danger avoidance during the Sorcerer fight.
+2. Playtest solo at +3…+8 to tune difficulty now that companions play well.
 3. A full human clear including both bosses, chest and loot screen (so far verified via the headless sim and the integration test, not end-to-end in the browser).
 4. gzip static files / code-split Babylon to cut first load.

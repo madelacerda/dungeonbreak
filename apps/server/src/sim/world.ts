@@ -7,11 +7,11 @@ import {
   type GameState, type HeroStats, type InputMsg, type Rng,
 } from '@dungeonbreak/shared';
 import {
-  auraMult, dodgeChance, hasAura, hasteOf, isStunned, newEnemy, newPlayer,
+  auraMult, dodgeChance, hasAura, hasteOf, isStunned, newBotMemory, newEnemy, newPlayer,
   type EnemyUnit, type PlayerUnit, type Unit,
 } from './units.ts';
 import { tickEnemy, onBossDamaged } from './ai.ts';
-import { tickBot } from './bots.ts';
+import { applyOrder, tickBot } from './bots.ts';
 
 interface ZoneRT {
   s: ZoneState;
@@ -39,6 +39,9 @@ export class World {
   rng: Rng;
   scaling = difficultyScaling(0);
   private ids = 0;
+  /** companions run to `regroupTo` until this time ("come to me" order) */
+  regroupUntil = 0;
+  regroupTo = '';
   onAnnounce: (a: Announce) => void = () => {};
   onChestOpened: () => void = () => {};
 
@@ -64,7 +67,7 @@ export class World {
     const s = new PlayerState();
     s.id = id; s.name = name; s.hero = hero; s.isBot = isBot; s.ready = isBot;
     const p = newPlayer(s, hero, stats, profileId);
-    if (isBot) p.bot = { path: [], pathAt: 0, pathGoal: null, slot: this.players.size, nextThink: 0 };
+    if (isBot) p.bot = newBotMemory(this.players.size);
     this.players.set(id, p);
     this.state.players.set(id, s);
     this.applyStats(p, stats);
@@ -116,6 +119,9 @@ export class World {
     this.state.chestReady = false;
     this.state.wipeUntil = 0;
     this.state.runEnd = 0;
+    this.state.botStance = 'follow';
+    this.state.botFocus = '';
+    this.regroupUntil = 0;
     this.enemies.clear();
     this.state.enemies.clear();
     this.zones.clear();
@@ -343,6 +349,12 @@ export class World {
     const p = this.players.get(id);
     if (!p) return;
     p.s.targetId = targetId && this.unit(targetId) ? targetId : '';
+  }
+
+  /** A human's order to the companion bots (see bots.ts). */
+  order(id: string, kind: string) {
+    const p = this.players.get(id);
+    if (p && !p.bot) applyOrder(this, p, kind);
   }
 
   release(id: string) {

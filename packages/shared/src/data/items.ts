@@ -53,10 +53,28 @@ export function rollQuality(rng: Rng, level: number, timed: boolean): number {
   return 0;
 }
 
+export const lootIlvl = (level: number, timed: boolean) => 100 + 4 * level + (timed ? 4 : 0);
+
 export function generateItem(rng: Rng, hero: string, level: number, timed: boolean, id: string): Item {
   const slot = SLOTS[Math.floor(rng.next() * SLOTS.length)];
   const quality = rollQuality(rng, level, timed);
-  const ilvl = 100 + 4 * level + (timed ? 4 : 0);
+  const ilvl = lootIlvl(level, timed);
+  const stats = itemStats(hero, slot, quality, ilvl, rng.next());
+  const name = `${PREFIX[Math.min(quality + Math.floor(level / 4), PREFIX.length - 1)]} ${BASE_NAMES[hero][slot]}`;
+  return { id, hero, slot, quality, ilvl, name, stats };
+}
+
+/**
+ * A full set of uncommon gear at `ilvl` (none when 0). Companion bots wear it so they keep pace
+ * with the humans' gear instead of staying at base stats while the player levels up.
+ */
+export function companionGear(hero: string, ilvl: number): Item[] {
+  if (ilvl <= 0) return [];
+  return SLOTS.map((slot) => ({ id: `companion-${slot}`, hero, slot, quality: 1, ilvl, name: BASE_NAMES[hero][slot], stats: itemStats(hero, slot, 1, ilvl, 0.9) }));
+}
+
+/** Stat budget of one item; `roll` (0–1) picks crit, haste or both. */
+function itemStats(hero: string, slot: Slot, quality: number, ilvl: number, roll: number): ItemStats {
   const budget = ilvl * QUALITIES[quality].mult * SLOT_MULT[slot];
   const isTank = HEROES[hero]?.role === 'tank';
   const stats: ItemStats = {
@@ -67,12 +85,10 @@ export function generateItem(rng: Rng, hero: string, level: number, timed: boole
     haste: 0,
   };
   const secondary = budget * 0.035;
-  const roll = rng.next();
   if (roll < 0.4) stats.crit = round1(secondary);
   else if (roll < 0.8) stats.haste = round1(secondary);
   else { stats.crit = round1(secondary * 0.55); stats.haste = round1(secondary * 0.55); }
-  const name = `${PREFIX[Math.min(quality + Math.floor(level / 4), PREFIX.length - 1)]} ${BASE_NAMES[hero][slot]}`;
-  return { id, hero, slot, quality, ilvl, name, stats };
+  return stats;
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10;

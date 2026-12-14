@@ -110,7 +110,10 @@ function onJoined() {
   lastPhase = '';
   room.onMessage('ev', (ev: CombatEvent[]) => game.handleEvents(ev));
   room.onMessage('announce', (a: Announce) => { hud?.announce(a); if (a.kind === 'boss') audio.play('boss_warn', { volume: 0.5 }); });
-  room.onMessage('err', (m: string) => { hud?.error(m); audio.play('ui_error', { volume: 0.4, throttle: 300 }); if (!hud) toast(m); });
+  room.onMessage('err', (m: string) => {
+    if (m === 'Already casting') return; /* pressing keys mid-cast is normal */
+    hud?.error(m); audio.play('ui_error', { volume: 0.4, throttle: 300 }); if (!hud) toast(m);
+  });
   room.onMessage('results', (r: RunResults) => {
     results = r;
     audio.play(r.timed ? 'victory' : 'victory', { volume: 0.9 });
@@ -186,6 +189,8 @@ game.controller.onAction = (action, e) => {
     case 'tab': game.cycleTarget(); return;
     case 'interact': net.send('interact'); return;
     case 'release': net.send('release'); return;
+    case 'focus': case 'regroup': net.send('order', { kind: action }); return;
+    case 'stance': { const order = ['follow', 'lead', 'wait']; net.send('order', { kind: order[(order.indexOf(st.botStance) + 1) % order.length] }); return; }
   }
   const id = game.heroAbility(action);
   if (id) { game.cast(id); hud?.pressSlot(action); }

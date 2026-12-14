@@ -2,7 +2,7 @@
 
 - **Performance only measured on one machine** (Apple M5, Chrome, medium quality): steady 60 FPS with 4 heroes and a pack on screen. Not yet measured on a typical Windows office laptop; use Settings → Graphics quality → Low there (no shadows/particles, 0.75× resolution). Quality changes apply after a page reload.
 - **Client bundle is ~8 MB** (Babylon.js imported from the package root, not tree-shaken) and the server does not gzip. Fine on a LAN (first load ~1–2 s), slow over VPN.
-- **Bots are competent but not smart**: they stand in some fire during the Ashbound Sorcerer fight; the headless sim at Normal completes in ~12 min with ~20 bot deaths. Real players do much better.
+- **Bots alone are strong**: four bots clear Normal in ~7.5 min with no deaths and +6 without deaths when geared to the previous level. Solo should feel like playing with a good group; if it feels too easy, push the level. Bots do not yet pre-position for frontal cones (they react when the telegraph appears) and ignore line of sight tricks.
 - **Balance is first-pass**, tuned with the headless simulator at Normal. Levels above +5 have not been playtested by humans.
 - **No late join**: once a run starts, the room is locked. Players who drop have 60 s to reconnect (refresh works); someone who leaves is replaced by a bot.
 - **Docker**: the server prints the container's internal IP as the LAN URL; share the host machine's IP instead (`http://<host-ip>:3000`).

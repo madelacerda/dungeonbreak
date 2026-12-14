@@ -43,7 +43,12 @@ export interface BotMemory {
   pathGoal: { x: number; z: number } | null;
   slot: number;
   nextThink: number;
+  /** last time this bot said anything, and per-line cooldowns */
+  lastSay: number;
+  said: Map<string, number>;
 }
+
+export const newBotMemory = (slot: number): BotMemory => ({ path: [], pathAt: 0, pathGoal: null, slot, nextThink: 0, lastSay: -99, said: new Map() });
 
 export interface EnemyUnit extends BaseUnit {
   readonly team: 'enemy';

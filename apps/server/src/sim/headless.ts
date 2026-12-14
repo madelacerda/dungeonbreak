@@ -1,4 +1,4 @@
-import { GameState, HERO_ORDER, computeStats } from '@dungeonbreak/shared';
+import { GameState, HERO_ORDER, companionGear, computeStats } from '@dungeonbreak/shared';
 import { World } from './world.ts';
 import { BOT_NAMES } from './bots.ts';
 
@@ -16,7 +16,8 @@ export interface HeadlessResult {
 }
 
 /** Runs a full dungeon with four companion bots and no network. */
-export function runHeadless(level = 0, seed = 1, maxSeconds = 40 * 60, heroes: string[] = [...HERO_ORDER]): HeadlessResult {
+/** `ilvl` gives every bot a full set of companion gear at that item level (0 = no gear). */
+export function runHeadless(level = 0, seed = 1, maxSeconds = 40 * 60, heroes: string[] = [...HERO_ORDER], ilvl = 0): HeadlessResult {
   const state = new GameState();
   const w = new World(state, seed);
   const log: string[] = [];
@@ -29,7 +30,7 @@ export function runHeadless(level = 0, seed = 1, maxSeconds = 40 * 60, heroes: s
     if (a.text.includes('party has fallen')) wipes++;
   };
   w.onChestOpened = () => { done = true; state.runEnd = w.now; state.phase = 'complete'; };
-  heroes.forEach((h, i) => w.addPlayer(`bot${i}`, BOT_NAMES[i], h, computeStats(h, []), '', true));
+  heroes.forEach((h, i) => w.addPlayer(`bot${i}`, BOT_NAMES[i], h, computeStats(h, companionGear(h, ilvl)), '', true));
   w.startRun(level);
   const dt = 1 / 20;
   for (let t = 0; t < maxSeconds && !done; t += dt) {

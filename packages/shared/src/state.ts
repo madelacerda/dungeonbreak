@@ -103,6 +103,10 @@ export const GameState = schema({
   chestReady: t.boolean().default(false),
   modifiers: t.string().default(''),
   wipeUntil: t.float32().default(0),
+  /** companion stance ordered by a human: follow | wait | lead */
+  botStance: t.string().default('follow'),
+  /** enemy id the companions were told to focus ('' = assist normally) */
+  botFocus: t.string().default(''),
   players: t.map(PlayerState),
   enemies: t.map(EnemyState),
   zones: t.map(ZoneState),

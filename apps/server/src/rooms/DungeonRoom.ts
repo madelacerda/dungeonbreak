@@ -1,10 +1,11 @@
 import { Room, type Client } from '@colyseus/core';
 import {
-  GameState, HEROES, HERO_ORDER, MAX_LEVEL, MAX_PARTY, generateItem, makeRng,
+  GameState, HEROES, HERO_ORDER, MAX_LEVEL, MAX_PARTY, companionGear, computeStats, generateItem, makeRng,
   type CastMsg, type InputMsg, type JoinOptions, type RunResults,
 } from '@dungeonbreak/shared';
 import { World } from '../sim/world.ts';
 import { BOT_NAMES } from '../sim/bots.ts';
+import { newBotMemory } from '../sim/units.ts';
 import { newItemId, type Store } from '../db.ts';
 import { config } from '../config.ts';
 
@@ -60,6 +61,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
     this.onMessage('target', (c, m: { id: string }) => this.world.setTarget(c.sessionId, String(m?.id ?? '')));
     this.onMessage('interact', (c) => this.err(c, this.world.interact(c.sessionId)));
     this.onMessage('release', (c) => this.world.release(c.sessionId));
+    this.onMessage('order', (c, m: { kind: string }) => { if (this.state.phase === 'running') this.world.order(c.sessionId, String(m?.kind ?? '')); });
     this.onMessage('stopcast', (c) => { const p = this.world.players.get(c.sessionId); if (p) this.world.cancelCast(p); });
     this.onMessage('ping', (c, m: { t: number }) => c.send('pong', { t: m?.t, s: this.state.time }));
   }
@@ -98,7 +100,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
       this.world.removePlayer(id);
     } else {
       // keep the party viable: a companion takes over the abandoned hero
-      p.bot = { path: [], pathAt: 0, pathGoal: null, slot: [...this.world.players.keys()].indexOf(id), nextThink: 0 };
+      p.bot = newBotMemory([...this.world.players.keys()].indexOf(id));
       p.s.isBot = true;
       p.s.connected = true;
       p.s.name = `${name} (bot)`;
@@ -144,14 +146,20 @@ export class DungeonRoom extends Room<{ state: GameState }> {
       const needed: string[] = [];
       if (!have.includes('tank')) needed.push('vanguard');
       if (!have.includes('healer')) needed.push('dawnkeeper');
-      for (const h of ['emberweaver', 'shadowblade', 'emberweaver']) needed.push(h);
+      // damage dealers the humans are not already playing come first
+      const dps = ['shadowblade', 'emberweaver'];
+      needed.push(...dps.filter((h) => !humans.some((p) => p.hero.id === h)), ...dps);
       let i = 0;
       while (this.world.players.size < MAX_PARTY && i < needed.length) {
         const hero = needed[i++];
         const id = `bot-${i}`;
-        this.world.addPlayer(id, BOT_NAMES[i % BOT_NAMES.length], hero, DungeonRoom.store.heroStats('', hero), '', true);
+        this.world.addPlayer(id, BOT_NAMES[i % BOT_NAMES.length], hero, computeStats(hero, []), '', true);
       }
     }
+    // companions wear gear matching the humans' average item level
+    const ilvls = [...this.world.players.values()].filter((p) => !p.bot).map((p) => p.s.ilvl);
+    const partyIlvl = ilvls.length ? Math.round(ilvls.reduce((a, b) => a + b, 0) / ilvls.length) : 0;
+    for (const p of this.world.players.values()) if (p.bot) this.world.applyStats(p, computeStats(p.hero.id, companionGear(p.hero.id, partyIlvl)));
     this.state.level = Math.min(this.state.level, this.maxAllowedLevel());
     this.world.startRun(this.state.level);
     this.lock();
