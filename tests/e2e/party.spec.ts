@@ -1,9 +1,23 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 
 /** Four real browser contexts form a party through the UI, enter the dungeon and see each other move. */
 
-async function openPlayer(browser: Browser, name: string) {
-  const ctx = await browser.newContext();
+const test = base.extend<{ openPlayer: (name: string) => Promise<Page> }>({
+  openPlayer: async ({ browser }, use) => {
+    const contexts: BrowserContext[] = [];
+    try {
+      await use(async (name) => {
+        const ctx = await browser.newContext();
+        contexts.push(ctx);
+        return loadPlayer(ctx, name);
+      });
+    } finally {
+      await Promise.all(contexts.map((ctx) => ctx.close()));
+    }
+  },
+});
+
+async function loadPlayer(ctx: BrowserContext, name: string) {
   await ctx.addInitScript(() => localStorage.setItem('dungeonbreak.settings', JSON.stringify({ quality: 'low', master: 0 })));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[${name}] pageerror`, e.message));
@@ -26,15 +40,15 @@ const state = (page: Page) => page.evaluate(() => {
   return { phase: st.phase, code: st.code, me: net.sessionId, players };
 });
 
-test('four players form a party, start a run, move and reconnect', async ({ browser }) => {
+test('four players form a party, start a run, move and reconnect', async ({ openPlayer }) => {
   const names = ['Ana', 'Beto', 'Cata', 'Dani'];
   const heroes = ['Iron Vanguard', 'Dawnkeeper', 'Emberweaver', 'Shadowblade'];
-  const pages = await Promise.all(names.map((n) => openPlayer(browser, n)));
+  const pages = await Promise.all(names.map(openPlayer));
   const [host, ...guests] = pages;
 
   await host.getByRole('button', { name: 'Create party' }).click();
-  const code = (await host.locator('.code').textContent({ timeout: 15_000 }))!.trim();
-  expect(code).toMatch(/^[A-Z]{4}$/);
+  await expect(host.locator('.code')).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
+  const code = (await host.locator('.code').textContent())!.trim();
 
   for (const g of guests) {
     await g.getByPlaceholder('CODE').fill(code);
@@ -86,4 +100,65 @@ test('four players form a party, start a run, move and reconnect', async ({ brow
   // the HUD is visible on every client
   for (const p of pages) await expect(p.locator('.hotbar .slot').first()).toBeVisible();
   await host.screenshot({ path: 'test-results/e2e-host.png' });
+});
+
+test('promoted guest can return to lobby', async ({ openPlayer }) => {
+  const page = await openPlayer('Ana');
+  await page.getByRole('button', { name: 'Create party' }).click();
+  await expect(page.locator('.code')).toHaveText(/^[A-Z]{4}$/, { timeout: 15_000 });
+
+  // Keep the real SDK listeners, but drive completion and promotion locally in this tab.
+  const requests = await page.evaluate(() => {
+    const room = (window as any).__db.net.room;
+    // Ignore live lobby patches while the SDK listeners receive simulated events.
+    room.connection.events.onmessage = () => {};
+    const st = room.state;
+    const me = st.players.get(room.sessionId);
+    const sent: string[] = [];
+    room.send = (type: string) => {
+      if (type === 'requestResults' || type === 'lobby') sent.push(type);
+      if (type === 'lobby') {
+        st.phase = 'lobby';
+        room.onStateChange.invoke(st);
+      }
+    };
+    const payload = {
+      dungeon: st.dungeon, level: 0, time: 450, timeLimit: 960, timed: true, deaths: 0,
+      players: [{ id: room.sessionId, name: me.name, hero: me.hero, isBot: false, dmg: 100,
+        heal: 0, taken: 50, interrupts: 1, deaths: 0 }], loot: {}, best: {},
+    };
+    st.phase = 'complete';
+    st.hostId = 'previous-host';
+    room.onStateChange.invoke(st);
+    room.onStateChange.invoke(st);
+    room.dispatchMessage('results', payload);
+    room.dispatchMessage('results', payload);
+    return sent;
+  });
+  expect(requests).toEqual(['requestResults']);
+  await expect(page.locator('.results')).toHaveCount(1);
+  await expect(page.getByText('Waiting for the host…')).toBeVisible();
+  await page.evaluate(() => {
+    const room = (window as any).__db.net.room;
+    room.state.hostId = room.sessionId;
+    room.onStateChange.invoke(room.state);
+  });
+  await expect(page.getByText('Waiting for the host…')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to lobby' }).click();
+  await expect(page.locator('.results')).toHaveCount(0);
+  await expect(page.locator('.code')).toBeVisible();
+
+  // Return before the next victory animation finishes. No delayed panel may survive.
+  await page.evaluate(() => {
+    const room = (window as any).__db.net.room;
+    room.state.phase = 'complete';
+    room.onStateChange.invoke(room.state);
+    room.dispatchMessage('results', { dungeon: room.state.dungeon, level: 0, time: 451,
+      timeLimit: 960, timed: true, deaths: 0, players: [], loot: {}, best: {} });
+    room.state.phase = 'lobby';
+    room.onStateChange.invoke(room.state);
+  });
+  await page.waitForTimeout(1700);
+  await expect(page.locator('.results')).toHaveCount(0);
+  await expect(page.locator('.code')).toBeVisible();
 });

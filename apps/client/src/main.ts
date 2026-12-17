@@ -26,6 +26,7 @@ let loading: number | null = 0;
 let menuError = '';
 let lobbyKey = '';
 let lastPhase = '';
+let resultsHost = '';
 
 function show(el: HTMLElement | null) {
   hideTooltip();
@@ -103,11 +104,29 @@ async function enter(connect: () => Promise<unknown>) {
 
 // ------------------------------------------------------------------ room
 
+function clearResults() {
+  results = null;
+  resultsHost = '';
+  if (overlay === 'results') setOverlay('none');
+}
+
+// A live broadcast can arrive before the phase patch. Reveal once both have arrived.
+function revealResults() {
+  const room = net.room;
+  const payload = results;
+  if (!room || !payload || room.state.phase !== 'complete') return;
+  setTimeout(() => {
+    if (room === net.room && room.state.phase === 'complete' && results === payload && overlay === 'none') {
+      setOverlay('results');
+    }
+  }, 1500);
+}
+
 function onJoined() {
   const room = net.room!;
   game.showMenuScene(false);
   game.resetLocal();
-  results = null;
+  clearResults();
   lastPhase = '';
   room.onMessage('ev', (ev: CombatEvent[]) => game.handleEvents(ev));
   room.onMessage('announce', (a: Announce) => { hud?.announce(a); if (a.kind === 'boss') audio.play('boss_warn', { volume: 0.5 }); });
@@ -117,12 +136,16 @@ function onJoined() {
     hud?.error(m); audio.play('ui_error', { volume: 0.4, throttle: 300 }); if (!hud) toast(m);
   });
   room.onMessage('results', (r: RunResults) => {
+    if (room !== net.room || results || (room.state.phase !== 'running' && room.state.phase !== 'complete')) return;
     results = r;
-    audio.play(r.timed ? 'victory' : 'victory', { volume: 0.9 });
-    fetchProfile(savedName() || 'Adventurer').then((p) => { profile = p; }).catch(() => {});
-    setTimeout(() => setOverlay('results'), 1500);
+    audio.play('victory', { volume: 0.9 });
+    fetchProfile(savedName() || 'Adventurer').then((p) => {
+      if (room === net.room && results === r) profile = p;
+    }).catch(() => {});
+    revealResults();
   });
   room.onStateChange((s: GameState) => {
+    if (room !== net.room) return;
     const me = s.players.get(net.sessionId);
     if (me) game.controller.reconcile(me);
     onPhase(s);
@@ -133,17 +156,26 @@ function onJoined() {
 function onPhase(s: GameState) {
   const phase = s.phase;
   if (phase === 'lobby') {
+    if (!/^[A-Z]{4}$/.test(s.code) || !s.players.has(net.sessionId)) return;
     const key = JSON.stringify({ c: s.code, l: s.level, m: s.maxLevel, f: s.fillBots, h: s.hostId, p: [...s.players.values()].map((p) => [p.id, p.hero, p.ready, p.name, p.isBot, p.ilvl]) });
     if (key !== lobbyKey || lastPhase !== 'lobby') {
       lobbyKey = key;
       show(lobbyScreen(s, profile, { leave: () => leaveRoom(), armory: () => setOverlay('armory') }));
     }
-    if (lastPhase !== 'lobby') { hud?.destroy(); hud = null; game.hud = undefined; if (overlay === 'results') setOverlay('none'); results = null; audio.playMusic('menu'); }
+    if (lastPhase !== 'lobby') { hud?.destroy(); hud = null; game.hud = undefined; clearResults(); audio.playMusic('menu'); }
   } else if (lastPhase === 'lobby' || lastPhase === '' || !hud) {
     lobbyKey = '';
     show(null);
     if (!hud) { hud = new Hud(game, ui); game.hud = hud; }
     audio.playMusic('ambient');
+  }
+  if (phase === 'complete') {
+    if (lastPhase !== 'complete') {
+      if (results) revealResults();
+      else net.send('requestResults');
+    }
+    if (resultsHost !== s.hostId && overlay === 'results') setOverlay('results');
+    resultsHost = s.hostId;
   }
   if (phase === 'running') {
     let boss = false;
@@ -160,16 +192,20 @@ async function leaveRoom() {
   await net.leave();
   for (const v of game.views.values()) v.dispose();
   game.views.clear();
-  results = null;
+  clearResults();
   audio.playMusic('menu');
   showMenu();
 }
 
 net.onStatus = (s, code) => {
   if (s === 'dropped') toast('Connection lost — reconnecting…');
-  if (s === 'reconnected') { toast('Reconnected.'); game.resetLocal(); }
+  if (s === 'reconnected') {
+    toast('Reconnected.');
+    game.resetLocal();
+    if (net.room?.state.phase === 'complete' && !results) net.send('requestResults');
+  }
   if (s === 'left' && code !== 4000 && code !== 1000 && net.room === undefined) { /* intentional leave */ }
-  if (s === 'left' && net.room) { net.room = undefined; hud?.destroy(); hud = null; game.hud = undefined; menuError = 'Disconnected from the party.'; showMenu(); }
+  if (s === 'left' && net.room) { net.room = undefined; clearResults(); hud?.destroy(); hud = null; game.hud = undefined; menuError = 'Disconnected from the party.'; showMenu(); }
 };
 
 // ------------------------------------------------------------------ input

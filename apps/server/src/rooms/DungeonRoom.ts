@@ -26,6 +26,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
   world!: World;
   private profiles = new Map<string, string>();
   private lastErr = new Map<string, number>();
+  private lastResults: RunResults | null = null;
 
   override onCreate(options: { solo?: boolean }) {
     this.roomId = makeCode();
@@ -53,6 +54,11 @@ export class DungeonRoom extends Room<{ state: GameState }> {
     });
     this.onMessage('fillBots', (c, m: { on: boolean }) => { if (this.isHost(c) && this.state.phase === 'lobby') this.state.fillBots = !!m?.on; });
     this.onMessage('start', (c) => this.tryStart(c));
+    this.onMessage('requestResults', (c) => {
+      if (this.state.phase !== 'complete' || !this.lastResults) return;
+      const player = this.world.players.get(c.sessionId);
+      if (player && !player.bot && this.profiles.has(c.sessionId)) c.send('results', this.lastResults);
+    });
     this.onMessage('lobby', (c) => { if (this.isHost(c) && this.state.phase === 'complete') this.backToLobby(); });
     this.onMessage('input', (c, m: InputMsg) => this.world.queueInput(c.sessionId, m));
     this.onMessage('cast', (c, m: CastMsg) => this.err(c, this.world.requestCast(c.sessionId, m)));
@@ -119,7 +125,10 @@ export class DungeonRoom extends Room<{ state: GameState }> {
     if (![...this.world.players.values()].some((o) => !o.bot)) this.disconnect();
   }
 
-  override onDispose() { usedCodes.delete(this.roomId); }
+  override onDispose() {
+    this.lastResults = null;
+    usedCodes.delete(this.roomId);
+  }
 
   // ---------------------------------------------------------------- lobby
   private isHost(c: Client) { return this.state.hostId === c.sessionId; }
@@ -176,6 +185,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
   }
 
   private backToLobby() {
+    this.lastResults = null;
     this.state.phase = 'lobby';
     for (const [id, p] of this.world.players) {
       if (p.bot) { this.world.removePlayer(id); continue; }
@@ -209,6 +219,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
   // ---------------------------------------------------------------- completion & loot
   private completeRun() {
     const st = this.state;
+    if (st.phase !== 'running') return;
     st.runEnd = st.time;
     st.phase = 'complete';
     const time = this.world.elapsed();
@@ -234,6 +245,7 @@ export class DungeonRoom extends Room<{ state: GameState }> {
       results.loot[p.id] = items;
       results.best[p.id] = DungeonRoom.store.recordRun(prof, st.dungeon, st.level, time, timed, p.hero.id);
     }
+    this.lastResults = results;
     this.broadcast('results', results);
     this.broadcast('announce', { text: timed ? `Timed! ${st.level > 0 ? `+${st.level}` : 'Normal'} completed in time.` : 'Dungeon complete — but the timer ran out.', kind: 'success' });
   }

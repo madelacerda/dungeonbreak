@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { Client, type Room } from '@colyseus/sdk';
-import { ROOM_NAME } from '@dungeonbreak/shared';
+import { ROOM_NAME, type RunResults } from '@dungeonbreak/shared';
+import { createRequire } from 'node:module';
+import { DungeonRoom } from '../../apps/server/src/rooms/DungeonRoom.ts';
+import { Store } from '../../apps/server/src/db.ts';
 
 const PORT = 2600 + Math.floor(Math.random() * 300);
 let server: ChildProcess;
@@ -25,6 +28,74 @@ async function until(fn: () => boolean, ms = 8000) {
 }
 
 describe('multiplayer room', () => {
+  it('replays one completed run only to its participants', async () => {
+    const fromServer = createRequire(new URL('../../apps/server/package.json', import.meta.url));
+    const { defineRoom, defineServer, matchMaker } = fromServer('@colyseus/core');
+    const { WebSocketTransport } = fromServer('@colyseus/ws-transport');
+    const transport = new WebSocketTransport();
+    const previousStore = DungeonRoom.store;
+    const store = new Store(':memory:');
+    DungeonRoom.store = store;
+    const local = defineServer({
+      rooms: { [ROOM_NAME]: defineRoom(DungeonRoom) }, transport, greet: false, gracefullyShutdown: false,
+    });
+    await local.listen(0, '127.0.0.1');
+    try {
+      const url = `http://127.0.0.1:${transport.server.address().port}`;
+      const profileId = 'replay-guest-0123456789';
+      const host = await new Client(url).create(ROOM_NAME, { name: 'Ana', profileId: 'replay-host-0123456789' });
+      const guestClient = new Client(url);
+      const guest = await guestClient.joinById(host.roomId, { name: 'Ben', profileId });
+      const room: DungeonRoom = matchMaker.getLocalRoomById(host.roomId);
+      const broadcasts: RunResults[] = [];
+      host.onMessage('results', (r: RunResults) => broadcasts.push(r));
+      guest.send('ready', { ready: true });
+      await until(() => !!room.state.players.get(guest.sessionId)?.ready);
+      host.send('start');
+      await until(() => room.state.phase === 'running');
+
+      const token = guest.reconnectionToken;
+      guest.reconnection.enabled = false;
+      await guest.leave(false);
+      await until(() => room.state.players.get(guest.sessionId)?.connected === false);
+      room.world.onChestOpened();
+      await until(() => broadcasts.length === 1);
+      const earned = store.profile(profileId)!;
+      expect(earned.runs).toHaveLength(1);
+      expect(earned.items).toHaveLength(2);
+      expect(broadcasts[0].loot[guest.sessionId].map(item => item.id).sort()).toEqual(earned.items.map(item => item.id).sort());
+      room.world.onChestOpened();
+      expect(store.profile(profileId)).toEqual(earned);
+
+      const resumed = await guestClient.reconnect(token);
+      expect(resumed.sessionId).toBe(guest.sessionId);
+      const replies: RunResults[] = [];
+      resumed.onMessage('results', (r: RunResults) => replies.push(r));
+      let pong = 0;
+      resumed.onMessage('pong', ({ t }: { t: number }) => { pong = t; });
+      resumed.send('requestResults');
+      resumed.send('requestResults');
+      resumed.send('ping', { t: 1 });
+      await until(() => pong === 1 || !resumed.connection.isOpen);
+      expect(replies).toEqual([broadcasts[0], broadcasts[0]]);
+      expect(store.profile(profileId)).toEqual(earned);
+
+      host.send('lobby');
+      await until(() => room.state.phase === 'lobby');
+      resumed.send('requestResults');
+      resumed.send('ping', { t: 2 });
+      await until(() => pong === 2);
+      expect(replies).toHaveLength(2);
+      expect(broadcasts).toHaveLength(1);
+      await resumed.leave();
+      await host.leave();
+    } finally {
+      await local.gracefullyShutdown(false);
+      DungeonRoom.store = previousStore;
+      store.db.close();
+    }
+  });
+
   it('two clients join by code, pick heroes, start, move and fight with authoritative state', async () => {
     const a = new Client(`http://localhost:${PORT}`);
     const b = new Client(`http://localhost:${PORT}`);
