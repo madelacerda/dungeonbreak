@@ -44,6 +44,7 @@ Use `CLIENT_PORT=3100 pnpm dev` if 3000 is busy.
 |---|---|
 | `pnpm test` | Unit + integration tests (Vitest): map/collision, combat rules, headless full-dungeon run with 4 bots, real Colyseus room with 2 clients, persistence across restart |
 | `pnpm test:e2e` | Playwright: 4 real browser contexts form a party by code, start, move, get a server-side rejection and reconnect after reload (uses your installed Chrome; `E2E_CHANNEL= pnpm test:e2e` for Playwright's Chromium) |
+| `pnpm test:e2e:full` | Playwright, ~15 min: one browser plays a whole run with three companions (both bosses, chest, loot saved to the profile, second run from the lobby) |
 | `pnpm typecheck` | TypeScript across all packages |
 | `pnpm assets` | Re-download and re-process all third-party assets (needs git + ffmpeg); results are already committed |
 | `npx tsx apps/server/src/sim/headless.ts 0 1` | Simulate a whole run with 4 bots (level, seed) and print a balance report |

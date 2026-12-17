@@ -12,10 +12,11 @@
     "build": "pnpm -r build",
     "start": "pnpm --filter @dungeonbreak/server start",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test party",
     "typecheck": "pnpm -r typecheck",
     "assets": "tsx scripts/prepare-assets.ts",
-    "host": "node scripts/host.mjs"
+    "host": "node scripts/host.mjs",
+    "test:e2e:full": "playwright test full-run"
   },
   "devDependencies": {
     "@colyseus/sdk": "^0.18.10",
