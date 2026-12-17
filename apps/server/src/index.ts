@@ -3,7 +3,7 @@ import { WebSocketTransport } from '@colyseus/ws-transport';
 import express from 'express';
 import { existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
-import { join } from 'node:path';
+import { extname, join, normalize } from 'node:path';
 import { ROOM_NAME, cleanName, isProfileId } from '@dungeonbreak/shared';
 import { DungeonRoom } from './rooms/DungeonRoom.ts';
 import { Store } from './db.ts';
@@ -51,6 +51,21 @@ const server = defineServer({
       res.status(ok ? 200 : 400).json(store.profile(req.params.id));
     });
     if (config.serveClient && existsSync(config.clientDist)) {
+      // the build writes .br/.gz copies (scripts/precompress.mjs): send those when the browser accepts them
+      app.get(/\.(js|css|html|json|svg|glb|ttf|txt)$/, (req, res, next) => {
+        const accepts = String(req.headers['accept-encoding'] ?? '');
+        const rel = normalize(decodeURIComponent(req.path));
+        if (rel.includes('..')) return next();
+        for (const [enc, ext] of [['br', '.br'], ['gzip', '.gz']]) {
+          if (!accepts.includes(enc) || !existsSync(join(config.clientDist, rel + ext))) continue;
+          res.setHeader('Content-Encoding', enc);
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.type(extname(rel));
+          // hashed bundles never change; everything else is revalidated hourly
+          return res.sendFile(rel + ext, { root: config.clientDist, maxAge: rel.startsWith('/assets/') ? '365d' : '1h', immutable: rel.startsWith('/assets/') });
+        }
+        next();
+      });
       app.use(express.static(config.clientDist, { maxAge: '1h', index: 'index.html' }));
       app.get(/^\/(?!api|matchmake).*/, (_req, res) => res.sendFile(join(config.clientDist, 'index.html')));
     }
