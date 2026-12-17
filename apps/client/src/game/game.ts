@@ -1,6 +1,6 @@
 import {
-  ArcRotateCamera, Color3, Color4, DirectionalLight, Engine, GlowLayer, HemisphericLight, ImageProcessingConfiguration, Matrix,
-  MeshBuilder, PointLight, Scene, ShadowGenerator, StandardMaterial, Vector3,
+  ArcRotateCamera, Color3, Color4, DirectionalLight, DynamicTexture, Engine, GlowLayer, HemisphericLight, ImageProcessingConfiguration, Matrix,
+  Mesh, MeshBuilder, PointLight, Scene, ShadowGenerator, StandardMaterial, Vector3,
 } from '@babylonjs/core';
 import {
   ABILITIES, AURAS, DUNGEONS, ENEMIES, HEROES, HERO_ORDER, angleDiff, angleTo, dist, groundAim, hitsInFront, tileToWorld,
@@ -63,6 +63,8 @@ export class Game {
   private shadows?: ShadowGenerator;
   private torchLights: PointLight[] = [];
   private torchTimer = 0;
+  private contacts!: Mesh;
+  private contactMatrices = new Float32Array(48 * 16);
   private camTarget = new Vector3();
   private lastFrame = performance.now();
   private menuT = 0;
@@ -72,11 +74,11 @@ export class Game {
     this.engine = new Engine(canvas, this.quality !== 'low', { stencil: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }, false);
     this.applyResolution();
     this.scene = new Scene(this.engine);
-    this.scene.clearColor = new Color4(0.03, 0.025, 0.035, 1);
-    this.scene.ambientColor = new Color3(0.25, 0.22, 0.25);
+    this.scene.clearColor = new Color4(0.055, 0.092, 0.16, 1);
+    this.scene.ambientColor = new Color3(0.17, 0.23, 0.35);
     this.scene.fogMode = Scene.FOGMODE_EXP2;
-    this.scene.fogColor = new Color3(0.03, 0.025, 0.035);
-    this.scene.fogDensity = 0.011;
+    this.scene.fogColor = new Color3(0.055, 0.092, 0.16);
+    this.scene.fogDensity = 0.019;
     this.scene.skipPointerMovePicking = true;
     this.scene.autoClear = true;
     const ip = this.scene.imageProcessingConfiguration;
@@ -96,12 +98,12 @@ export class Game {
     this.rig = new CameraRig(canvas, this.camera, this.dungeon.map);
 
     const hemi = new HemisphericLight('hemi', new Vector3(0.2, 1, -0.3), this.scene);
-    hemi.intensity = 0.55;
-    hemi.diffuse = new Color3(0.62, 0.66, 0.85);
-    hemi.groundColor = new Color3(0.16, 0.12, 0.1);
+    hemi.intensity = 0.72;
+    hemi.diffuse = new Color3(0.46, 0.65, 1);
+    hemi.groundColor = new Color3(0.19, 0.18, 0.26);
     this.sun = new DirectionalLight('sun', new Vector3(-0.45, -1, 0.35), this.scene);
     this.sun.intensity = 0.9;
-    this.sun.diffuse = new Color3(1, 0.82, 0.62);
+    this.sun.diffuse = new Color3(0.75, 0.85, 1);
 
     this.assets = new Assets(this.scene);
     this.controller = new Controller(this.dungeon.map, (t, m) => net.send(t, m));
@@ -139,13 +141,58 @@ export class Game {
       glow.intensity = 0.55;
     }
     this.setupTorches();
+    this.setupContacts();
     for (const m of this.scene.materials) (m as { maxSimultaneousLights?: number }).maxSimultaneousLights = TORCH_LIGHTS[this.quality] + 2;
     this.engine.runRenderLoop(() => this.frame());
   }
 
+  // One soft contact pass for nearby feet, drawn before combat decals on every tier.
+  private setupContacts() {
+    const tex = new DynamicTexture('contact', 64, this.scene, false);
+    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+    const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, 'rgba(0,0,0,0.72)');
+    gradient.addColorStop(0.5, 'rgba(0,0,0,0.34)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 64, 64);
+    tex.hasAlpha = true;
+    tex.update();
+    const mat = new StandardMaterial('contact', this.scene);
+    mat.disableLighting = true;
+    mat.diffuseColor = Color3.Black();
+    mat.opacityTexture = tex;
+    mat.disableDepthWrite = true;
+    const mesh = this.contacts = MeshBuilder.CreateGround('contacts', { width: 2, height: 2 }, this.scene);
+    mesh.material = mat;
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.thinInstanceSetBuffer('matrix', this.contactMatrices, 16, false);
+  }
+
+  private updateContacts(views: Iterable<EntityView>) {
+    const buf = this.contactMatrices;
+    let i = 0;
+    for (const v of views) {
+      if (i >= buf.length) break;
+      const pos = v.root.position;
+      if (Vector3.DistanceSquared(pos, this.camTarget) > 32 * 32) continue;
+      const scale = v.height / 2.5;
+      buf[i] = buf[i + 10] = scale;
+      buf[i + 5] = buf[i + 15] = 1;
+      buf[i + 12] = pos.x;
+      buf[i + 13] = 0.06; // Tile and grate surfaces sit at 0.05. Rocks still occlude the contact.
+      buf[i + 14] = pos.z;
+      i += 16;
+    }
+    this.contacts.setEnabled(i > 0);
+    this.contacts.thinInstanceCount = i / 16;
+    if (i) this.contacts.thinInstanceBufferUpdated('matrix');
+  }
+
   private setupTorches() {
     const flameMat = new StandardMaterial('flame', this.scene);
-    flameMat.emissiveColor = new Color3(1, 0.55, 0.2);
+    flameMat.emissiveColor = new Color3(2.5, 1.25, 0.38);
     flameMat.disableLighting = true;
     flameMat.alpha = 0.9;
     const base = MeshBuilder.CreateSphere('flame', { diameter: 0.32, segments: 6 }, this.scene);
@@ -157,7 +204,7 @@ export class Game {
     base.thinInstanceSetBuffer('matrix', buf, 16, true);
     for (let i = 0; i < TORCH_LIGHTS[this.quality]; i++) {
       const l = new PointLight('torch' + i, Vector3.Zero(), this.scene);
-      l.diffuse = new Color3(1, 0.6, 0.3);
+      l.diffuse = new Color3(1, 0.47, 0.16);
       l.specular = new Color3(0.4, 0.25, 0.1);
       l.range = 14;
       l.intensity = 0;
@@ -174,7 +221,7 @@ export class Game {
       const sorted = [...this.level.torches].sort((a, b) => Vector3.DistanceSquared(a, c) - Vector3.DistanceSquared(b, c));
       this.torchLights.forEach((l, i) => { const p = sorted[i]; if (p) l.position.copyFrom(p); });
     }
-    this.torchLights.forEach((l, i) => { l.intensity = 9 + Math.sin(t * 9 + i * 1.7) * 1.2 + Math.sin(t * 23 + i) * 0.6; });
+    this.torchLights.forEach((l, i) => { l.intensity = 19 + Math.sin(t * 9 + i * 1.7) * 1.2 + Math.sin(t * 23 + i) * 0.6; });
   }
 
   // ---------- menu showcase ----------
@@ -203,6 +250,7 @@ export class Game {
     if (state) this.syncWorld(state, dt);
     else this.menuCamera(dt);
     this.updateTorches(dt);
+    this.updateContacts(state ? this.views.values() : this.showcase);
     this.fx.update(dt, this.camera);
     this.scene.render();
   }
@@ -579,7 +627,7 @@ export class Game {
     } else if (ab.target === 'point' || ab.target === 'none' || ab.target === 'self' || !tgt) {
       const px = ab.target === 'point' ? (e.x ?? sx) : sx, pz = ab.target === 'point' ? (e.z ?? sz) : sz;
       this.fx.ability(ab.vfx, px, pz, facing);
-    } else this.fx.ability(ab.vfx, tgt.x, tgt.z, facing);
+    } else this.fx.ability(ab.vfx === 'slash' && src?.type === 'shadowblade' ? 'twinSlash' : ab.vfx, tgt.x, tgt.z, facing);
     if (ab.id === 'ground_slam' || ab.id === 'pyroclasm' || ab.id === 'hollow_fury') this.fx.shake(0.12);
     if (ab.id === 'reaping_cleave' || ab.id === 'crushing_swing') { if (src) this.fx.coneSwipe(src.x, src.z, src.rot, ab.telegraph?.area.radius ?? 6, (ab.telegraph?.area as { arc?: number })?.arc ?? 90, this.fx.color('telegraph')); this.fx.shake(0.15); }
     audio.play(ab.sfx, { x: sx, z: sz, volume: e.s === net.sessionId ? 0.9 : 0.6 });

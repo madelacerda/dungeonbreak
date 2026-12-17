@@ -4,6 +4,22 @@ import type { Assets, CharacterInstance } from './assets.ts';
 
 const FLASH = new Color3(0.45, 0.4, 0.35);
 
+// Presentation seconds for the existing KayKit hero clips. Long finishes
+// leave room for the next cast, while heavy swings retain their wind-up.
+const attackSeconds: Record<string, number> = {
+  '1H_Melee_Attack_Chop': 0.72,
+  '1H_Melee_Attack_Slice_Horizontal': 0.76,
+  '2H_Melee_Attack_Chop': 0.98,
+  '2H_Melee_Attack_Spin': 1.08,
+  Block_Attack: 0.55,
+  Dualwield_Melee_Attack_Stab: 0.68,
+  Dualwield_Melee_Attack_Slice: 0.59,
+  Unarmed_Melee_Attack_Kick: 0.52,
+  Spellcast_Shoot: 0.64,
+  Spellcast_Raise: 0.98,
+  Spellcast_Long: 1.15,
+};
+
 interface Snap { t: number; x: number; z: number; rot: number }
 
 const lerpAngle = (a: number, b: number, t: number) => a - angleDiff(a, b) * t;
@@ -102,7 +118,11 @@ export class EntityView {
   /** Freeze the current animation for a few milliseconds: the swing "connects". */
   hitPause(ms: number) {
     if (!this.current || this.deadPlayed) return;
-    this.pauseUntil = performance.now() + ms;
+    const now = performance.now();
+    // Multiple targets can trigger overlapping pauses on the same swing.
+    const end = Math.max(this.pauseUntil, now + ms);
+    if (this.oneShotUntil > now) this.oneShotUntil += end - Math.max(now, this.pauseUntil);
+    this.pauseUntil = end;
     this.current.speedRatio = 0.05;
   }
 
@@ -133,8 +153,13 @@ export class EntityView {
   oneShot(name: string | undefined, speed = 1.2) {
     if (!name || !this.char.anims.has(name) || this.deadPlayed) return;
     const g = this.char.anims.get(name)!;
-    this.play(name, false, speed);
-    this.oneShotUntil = performance.now() + ((g.to - g.from) / 60 / speed) * 1000 * 0.92;
+    const seconds = (g.to - g.from) / (g.targetedAnimations?.[0]?.animation.framePerSecond || 60);
+    const duration = this.kind === 'player' && attackSeconds[name];
+    const rate = duration && seconds > 0 ? seconds / duration : speed;
+    // Re-enter the loop even when the requested stride is the pre-attack one.
+    this.base = '';
+    this.play(name, false, rate);
+    this.oneShotUntil = performance.now() + (seconds / rate) * 1000 * 0.92;
   }
 
   /** Brief white-hot tint on hit; restores the material's own emissive colour afterwards. */

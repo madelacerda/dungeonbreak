@@ -19,3 +19,4 @@ Short records of choices that shape the code. Newest last.
 15. **Assets are committed** (32 MB) after processing so a fresh clone runs offline; `pnpm assets` reproduces them from pinned sources.
 16. **Replay completed results from room memory.** A reconnecting participant can request the existing result until the party returns to the lobby or the room closes. Only completion grants loot.
 17. **Keep tactical cues and stride timing client-side.** Reuse replicated cooldowns and zones for the HUD. The server resolves interrupts and hazard damage. Adjusting the running clip rate preserves movement speed and combat timing.
+18. **Reuse KayKit attack clips and procedural effects.** Time blade trails and sparks to visual contact on the client. Damage, cooldowns and hostile warnings retain their original timing. Dispose of temporary meshes and particle systems without releasing the shared flare texture.

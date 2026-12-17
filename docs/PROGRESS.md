@@ -6,6 +6,7 @@ Last updated: 2026-12-17 · branch `feat/dungeonbreak-mvp`
 
 - **Party stability** (`18f2e12`). Wait for a synced invitation code, recover results on reconnect without granting loot twice, and refresh the lobby action when the host changes. 23 Vitest tests and 6 Playwright runs passed on that revision.
 - **Tactical HUD and motion**. The HUD shows interrupt cooldowns, low health and hazards. Running cadence tracks movement speed, measured at 1.18× playback at 6.5 m/s. 25 Vitest tests and 3 Playwright tests passed.
+- **Combat visuals**. Cool ambient light, warm torches and soft contact shadows frame the fight. Vanguard swings trace gold arcs, Shadowblade strikes cross in violet, Dawnkeeper heals lift a halo and Emberweaver bolts leave a trail of embers.
 
 ## Milestone status
 
