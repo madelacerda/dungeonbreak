@@ -46,6 +46,7 @@ Stage 1 (movement feel + WoW-style camera) passed the user's playtest on 2026-12
 3. E2-3 done: first load compressed (30 MB → 9.8 MB); Babylon deep imports deliberately not done (see the audit).
 4. E2-4 show the host's IP in Docker mode.
 5. E2-5 done: `pnpm test:e2e:full`.
-6. E2-6 / E2-7 user: FPS on a Windows office laptop, then a full 4-person run on the LAN (the stage gate).
+6. E2-8 a hero keeps fighting (companion AI) while its player reconnects; E2-9 "what killed me" on death; E2-10 automatic graphics quality. From the audit's top five.
+7. E2-6 / E2-7 user: FPS on a Windows office laptop, then a full 4-person run on the LAN (the stage gate), following `docs/PLAYTEST_CHECKLIST.md`.
 
 Later stages (polish, balance, content) are listed in the roadmap backlog.
