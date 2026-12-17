@@ -28,6 +28,13 @@ Last updated: 2026-12-14 · branch `feat/dungeonbreak-mvp`
 - Companions wear gear at the humans' average item level; bot DPS picks heroes the humans are not playing.
 - Headless sim, 4 seeds: Normal went from 23–33 deaths / 12–13 min to 0 deaths / ~7.5 min; +3 from 2 of 4 failures to 4/4 clears; +6 with level-appropriate gear 4/4 clears, no deaths. `tests/unit/bots.test.ts` covers fire avoidance, follow/wait, lead and focus.
 
+## 2026-12-14/17 — pre-playtest audit
+
+Full report: `docs/AUDIT_2026-12-14.md`. Session checklist: `docs/PLAYTEST_CHECKLIST.md`.
+
+- Fixed: input-flood speed hack (movement credit at 20 steps/s); a refused join crashed the whole server; one profile could take two seats; profile ids now 128 random bits and validated; profile API names cleaned.
+- Added: `pnpm test:e2e:full` (one browser plays a full run with companions, both bosses, chest, loot, replay); threat feedback on nameplates and target frame; brotli/gzip copies at build time, served by `pnpm host` (30 MB → 9.8 MB).
+
 ## Next steps
 
 Roadmap and backlog (stages, gates, one status per item): https://claude.ai/artifact/SDzmjvkmeVTxrThr4cisBM
@@ -36,9 +43,9 @@ Stage 1 (movement feel + WoW-style camera) passed the user's playtest on 2026-12
 
 1. E2-1 done: pushed to https://github.com/madelacerda/dungeonbreak (public), branch `feat/dungeonbreak-mvp`. Push with the `madelacerda` GitHub account (gh CLI); the default git credential is a different account without access.
 2. E2-2 controls screen (F1) and a hint on the first run.
-3. E2-3 cut the 8 MB first load: gzip and split Babylon.
+3. E2-3 done: first load compressed (30 MB → 9.8 MB); Babylon deep imports deliberately not done (see the audit).
 4. E2-4 show the host's IP in Docker mode.
-5. E2-5 browser e2e of a full run (both bosses, chest, loot).
+5. E2-5 done: `pnpm test:e2e:full`.
 6. E2-6 / E2-7 user: FPS on a Windows office laptop, then a full 4-person run on the LAN (the stage gate).
 
 Later stages (polish, balance, content) are listed in the roadmap backlog.
