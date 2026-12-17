@@ -278,7 +278,8 @@ export class Hud implements HudHooks {
     if (te) {
       const def = ENEMIES[te.kind];
       this.tf.name.textContent = def?.name ?? te.kind;
-      this.tf.sub.textContent = def?.boss ? 'Boss' : def?.role ?? '';
+      const onWho = te.engaged && te.targetId ? (te.targetId === net.sessionId ? 'you' : st.players.get(te.targetId)?.name) : '';
+      this.tf.sub.textContent = [def?.boss ? 'Boss' : def?.role ?? '', onWho && `on ${onWho}`].filter(Boolean).join(' · ');
       this.tf.hp.set(te.hp, te.maxHp, `${fmtNum(te.hp)} (${Math.ceil((te.hp / Math.max(1, te.maxHp)) * 100)}%)`);
       this.castBar(this.tf.cast, te, now);
     } else if (tp) {
@@ -418,6 +419,7 @@ export class Hud implements HudHooks {
     const seen = new Set<string>();
     const g = this.game;
     const mx = g.controller.x, mz = g.controller.z;
+    const iTank = HEROES[me.hero]?.role === 'tank';
     st.enemies.forEach((e, id) => {
       if (!e.alive) return;
       const v = g.views.get(id);
@@ -440,6 +442,10 @@ export class Hud implements HudHooks {
       pl.fill.style.width = pct(e.hp, e.maxHp);
       pl.el.classList.toggle('target', me.targetId === id);
       pl.el.classList.toggle('idle', !e.engaged);
+      // threat: a tank sees which enemies are loose (hitting someone else); everyone else sees what is hitting them
+      const onMe = e.engaged && e.targetId === net.sessionId;
+      pl.el.classList.toggle('loose', iTank && e.engaged && !!e.targetId && !onMe);
+      pl.el.classList.toggle('aggro', !iTank && onMe);
       const ab = e.castId ? ABILITIES[e.castId] : undefined;
       const casting = !!ab && ab.castTime > 0 && e.castEnd > now;
       pl.cast.style.display = casting ? '' : 'none';

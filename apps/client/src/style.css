@@ -203,6 +203,11 @@ h1, h2, h3 { font-family: var(--font-title); color: var(--gold); margin: 0; lett
 .np.target .nm { color: #fff; font-weight: 700; }
 .np .bar.cast { height: 6px; margin-top: 2px; }
 .np.idle .bar > .fill { background: linear-gradient(#b08470, #6d4c3e); }
+/* threat: orange "!" = loose enemy (tank view), red ring = this enemy is attacking you */
+.np.loose .bar { box-shadow: 0 0 0 2px #ff9f0a; }
+.np.loose .nm::before { content: '! '; color: #ff9f0a; font-weight: 800; }
+.np.aggro .bar { box-shadow: 0 0 0 2px #ff3b30; }
+.np.aggro .nm { color: #ffb3ad; }
 .np.ally .bar > .fill { background: linear-gradient(#53c25d, #2f8a37); }
 .np.ally .nm { color: #cfe9ff; }
 .ft { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 18px; text-shadow: 0 2px 2px #000, 0 0 3px #000; white-space: nowrap; will-change: transform, opacity; }
