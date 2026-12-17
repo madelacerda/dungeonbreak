@@ -145,6 +145,7 @@ export class EntityView {
     if (!alive) {
       if (!this.deadPlayed) {
         this.deadPlayed = true;
+        this.oneShotUntil = 0;
         const dn = this.kind === 'enemy' && this.char.anims.has('Death_C_Skeletons') && Math.random() < 0.5 ? 'Death_C_Skeletons' : 'Death_A';
         this.play(dn, false);
       }
@@ -164,9 +165,14 @@ export class EntityView {
       if (!this.char.anims.has(next)) next = 'Running_A';
       this.moving = true;
     } else { this.moving = false; next = engaged && this.char.anims.has('Idle_Combat') ? 'Idle_Combat' : this.idleAnim; }
+    const rate = next === 'Running_A' ? Math.min(1.4, Math.max(0.8, speed / 5.5)) : 1;
     if (next !== this.base || !this.current?.isPlaying) {
       this.base = next;
-      this.play(next, true, next === 'Running_A' ? Math.min(1.4, Math.max(0.8, speed / 5.5)) : 1);
+      this.play(next, true, rate);
+    } else if (next === 'Running_A' && this.current === this.char.anims.get(next) && rate !== this.currentSpeed) {
+      // Preserve stride phase as velocity settles. A hit pause restores the latest rate in apply().
+      this.currentSpeed = rate;
+      if (!this.pauseUntil) this.current.speedRatio = rate;
     }
   }
 

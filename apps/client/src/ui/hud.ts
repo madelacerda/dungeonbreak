@@ -1,11 +1,26 @@
 import {
-  ABILITIES, AURAS, BASE_GCD, DUNGEONS, ENEMIES, HEROES, INTERACT_RANGE, MODIFIERS, RELEASE_DELAY, dist, levelLabel, tileToWorld,
+  ABILITIES, AURAS, BASE_GCD, DUNGEONS, ENEMIES, HEROES, INTERACT_RANGE, MODIFIERS, PLAYER_RADIUS, RELEASE_DELAY, dist, inArea, levelLabel, tileToWorld,
   type Announce, type EnemyState, type GameState, type PlayerState,
 } from '@dungeonbreak/shared';
 import type { Game, HudHooks } from '../game/game.ts';
 import { net } from '../net.ts';
 import { keyLabel, settings } from '../settings.ts';
 import { clear, esc, fmtNum, fmtTime, h, icon, tooltip } from './dom.ts';
+
+const interruptByHero = new Map(Object.values(HEROES).map(hero => [
+  hero.id, hero.abilities.find(({ id }) => ABILITIES[id]?.effects.some(effect => effect.type === 'interrupt'))?.id,
+]));
+
+function inDanger(st: GameState, x: number, z: number, now: number) {
+  for (const zone of st.zones.values()) {
+    if (!zone.hostile || zone.start > now || zone.end <= now) continue;
+    // Persistent ticks test half the hitbox. Telegraph impacts use the whole hitbox.
+    const radius = zone.kind === 'zone' ? PLAYER_RADIUS / 2 : PLAYER_RADIUS;
+    const shape = zone.shape === 'cone' ? 'cone' : 'circle';
+    if (inArea({ shape, radius: zone.radius, arc: zone.arc }, zone.x, zone.z, zone.angle, x, z, radius)) return true;
+  }
+  return false;
+}
 
 const SLOT_ORDER = ['1', '2', '3', '4', '5', 'Q', 'E', 'Space'];
 
@@ -47,7 +62,7 @@ export class Hud implements HudHooks {
   root = h('div.hud');
   private st!: GameState;
   private els: Record<string, HTMLElement> = {};
-  private frames = new Map<string, { el: HTMLElement; hp: ReturnType<typeof bar>; res: ReturnType<typeof bar>; auras: HTMLElement; name: HTMLElement; dc: HTMLElement }>();
+  private frames = new Map<string, { el: HTMLElement; hp: ReturnType<typeof bar>; res: ReturnType<typeof bar>; auras: HTMLElement; name: HTMLElement; kick: HTMLElement }>();
   private slots: { el: HTMLElement; id: string; cd: HTMLElement; txt: HTMLElement; wasCd: boolean }[] = [];
   private plates = new Map<string, { el: HTMLElement; fill: HTMLElement; cast: HTMLElement; castFill: HTMLElement; nm: HTMLElement }>();
   private floaters: Floater[] = [];
@@ -76,6 +91,7 @@ export class Hud implements HudHooks {
       mk('meter', 'div.meter.panel'),
       mk('announce', 'div.announce'),
       mk('err', 'div.errmsg'),
+      mk('danger', 'div.danger-alert', '⚠  MOVE OUT'),
       mk('countdown', 'div.countdown'),
       mk('death', 'div.death-overlay.panel'),
       mk('interact', 'div.interact-hint.panel'),
@@ -87,6 +103,7 @@ export class Hud implements HudHooks {
       mk('log', 'div.clog.panel'),
       mk('debug', 'div.debug'),
     );
+    this.els.danger.hidden = true;
     this.els.tframe.addEventListener('mousedown', (e) => e.stopPropagation());
     mount.append(this.root);
   }
@@ -171,14 +188,14 @@ export class Hud implements HudHooks {
   private ensureFrame(id: string, p: PlayerState) {
     let f = this.frames.get(id);
     if (f) return f;
-    const hp = bar(), res = bar('res'), auras = h('div.auras'), name = h('span'), dc = h('span.dc');
+    const hp = bar(), res = bar('res'), auras = h('div.auras'), name = h('span'), kick = h('span.kick');
     const hero = HEROES[p.hero];
     const el = h('div.frame', {
       onmousedown: (e: MouseEvent) => { e.stopPropagation(); this.game.setTarget(id); },
       onmouseenter: () => { this.game.hoverAlly = id; },
       onmouseleave: () => { if (this.game.hoverAlly === id) this.game.hoverAlly = ''; },
-    }, h('div.top', null, h('span.role-icon', { style: `color:${hero?.color}` }, icon(hero?.icon ?? 'person')), name, h('span.spacer'), dc), hp.el, res.el, auras);
-    f = { el, hp, res, auras, name, dc };
+    }, h('div.top', null, h('span.role-icon', { style: `color:${hero?.color}` }, icon(hero?.icon ?? 'person')), name, h('span.spacer'), kick), hp.el, res.el, auras);
+    f = { el, hp, res, auras, name, kick };
     this.frames.set(id, f);
     this.els.party.append(el);
     return f;
@@ -219,6 +236,8 @@ export class Hud implements HudHooks {
   private updateSlow(st: GameState, me: PlayerState, now: number) {
     const E = this.els;
     const running = st.phase === 'running' || st.phase === 'complete';
+    this.els.danger.hidden = !me.alive || st.phase !== 'running' ||
+      !inDanger(st, this.game.controller.x, this.game.controller.z, now);
     // run info
     const elapsed = st.runStart ? (st.runEnd || now) - st.runStart + st.deaths * 5 : 0;
     const timer = E.run.children[0] as HTMLElement;
@@ -243,8 +262,18 @@ export class Hud implements HudHooks {
       const f = this.ensureFrame(id, p);
       if (f.el.parentElement && f.el !== this.els.party.children[i]) this.els.party.insertBefore(f.el, this.els.party.children[i] ?? null);
       f.name.textContent = p.name + (p.isBot ? ' (bot)' : '');
-      f.dc.textContent = !p.connected ? 'offline' : '';
-      f.hp.set(p.hp, p.maxHp, p.alive ? `${fmtNum(p.hp)}` : 'Dead', p.absorb);
+      const interrupt = interruptByHero.get(p.hero);
+      const remaining = interrupt ? Math.ceil((p.cds.get(interrupt) ?? 0) - now) : 0;
+      const status = !p.connected ? 'offline' : !p.alive ? 'dead' : !interrupt ? '—'
+        : remaining > 0 ? `↯ ${remaining}s` : '↯ READY';
+      if (f.kick.textContent !== status) {
+        f.kick.textContent = status;
+        f.kick.classList.toggle('ready', !!interrupt && remaining <= 0 && p.alive && p.connected);
+        f.kick.title = interrupt ? `Interrupt · ${ABILITIES[interrupt].name}` : 'No interrupt';
+      }
+      const critical = p.alive && p.hp < p.maxHp * 0.3;
+      f.el.classList.toggle('critical', critical);
+      f.hp.set(p.hp, p.maxHp, p.alive ? `${critical ? '! ' : ''}${fmtNum(p.hp)}` : 'Dead', p.absorb);
       f.res.set(p.res, p.maxRes, '');
       (f.res.el.children[0] as HTMLElement).style.background = HEROES[p.hero]?.resource.color ?? '';
       f.el.classList.toggle('dead', !p.alive);
@@ -400,7 +429,7 @@ export class Hud implements HudHooks {
     if (!on) return;
     b.el.classList.toggle('interruptible', !!ab!.interruptible);
     b.el.classList.toggle('shield', !ab!.interruptible);
-    b.set(now - e.castStart, e.castEnd - e.castStart, `${ab!.name}${ab!.interruptible ? ' — interrupt!' : ''}`);
+    b.set(now - e.castStart, e.castEnd - e.castStart, `${ab!.interruptible ? 'Interrupt' : 'Protected'} · ${ab!.name} · ${(Math.ceil((e.castEnd - now) * 10) / 10).toFixed(1)}s`);
   }
 
   private updateMeter(st: GameState, elapsed: number) {

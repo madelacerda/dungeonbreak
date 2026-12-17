@@ -1,5 +1,7 @@
 # Known issues and limitations
 
+- **Host transfer after completion**. The browser test simulates a promotion. Verify that a guest can return the party to the lobby after the real host leaves the results screen.
+- **Interrupt cooldowns**. A ready cooldown alone cannot confirm that the target is in range or that the server will accept the interrupt.
 - **Movement feel, stage 1 done and playtested** (2026-12-14). Measured in Chrome at 60 FPS: the local hero now moves ~0.11 m every frame (was still 2 of 3 frames, then a 0.33 m jump) and the run animation switches once per walk (was 40 times per second). Facing follows movement and turns at 15 rad/s; casts show on the key press; hits recoil. Not done: acceleration (WoW also starts and stops instantly). The camera now orbits WoW-style; with your back to a wall it rises above the wall instead of zooming into your head.
 - **Performance only measured on one machine** (Apple M5, Chrome, medium quality): steady 60 FPS with 4 heroes and a pack on screen. Not yet measured on a typical Windows office laptop; use Settings → Graphics quality → Low there (no shadows/particles, 0.75× resolution). Quality changes apply after a page reload.
 - **First load is 9.5 MB on the wire** (29 MB uncompressed): `pnpm host` sends brotli copies written at build time. Character models are most of it (the four skeletons repeat one rig and animation set); Babylon.js is still imported from the package root (1.4 MB compressed). Fine on a LAN, slow over VPN. Plain `pnpm dev` (Vite) does not compress.

@@ -17,3 +17,5 @@ Short records of choices that shape the code. Newest last.
 13. **Dev: Vite (3000) proxies `/api` and `/colyseus` to the server (2567). Host: the server serves the built client on one port** — players only ever need one URL.
 14. **Ground clicks via ray–plane intersection and hover via screen-space distance**, not mesh picking: cheaper and works with thin-instanced level geometry.
 15. **Assets are committed** (32 MB) after processing so a fresh clone runs offline; `pnpm assets` reproduces them from pinned sources.
+16. **Replay completed results from room memory.** A reconnecting participant can request the existing result until the party returns to the lobby or the room closes. Only completion grants loot.
+17. **Keep tactical cues and stride timing client-side.** Reuse replicated cooldowns and zones for the HUD. The server resolves interrupts and hazard damage. Adjusting the running clip rate preserves movement speed and combat timing.
